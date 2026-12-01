@@ -1,5 +1,8 @@
 //! ChatGPT-Abo als LLM-Anbieter (Geräte-Anmeldung, Codex-Backend).
 
+pub mod auth;
+pub mod store;
+
 pub const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 pub const CLIENT_VERSION: &str = "9.0.0";
 pub const VERIFY_URL: &str = "https://auth.openai.com/codex/device";
@@ -21,16 +24,13 @@ impl Default for Endpoints {
     }
 }
 
-pub mod auth;
-pub mod store;
-
 pub use auth::{account_id_from_jwt, email_from_jwt, refresh, TokenSet};
 pub use store::{AboStore, KeyringAboStore, MemoryAboStore, StoredLogin};
 
 use crate::error::{AppError, Result};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// Erneuern, sobald weniger als fünf Minuten Restlaufzeit bleiben.
 const REFRESH_MARGIN: Duration = Duration::from_secs(300);
@@ -47,12 +47,18 @@ pub struct ChatgptAboProvider {
     ep: Endpoints,
     store: Arc<dyn AboStore>,
     client: reqwest::Client,
-    cache: Mutex<Option<CachedToken>>,
+    cache: Arc<Mutex<Option<CachedToken>>>,
 }
 
 impl ChatgptAboProvider {
     pub fn new(ep: Endpoints, store: Arc<dyn AboStore>) -> Self {
-        Self { ep, store, client: reqwest::Client::new(), cache: Mutex::new(None) }
+        // Nur Verbindungs-Timeout am Client: Der Modellaufruf (Task 4) liest einen Strom
+        // mit demselben Client und setzt seinen eigenen Timeout pro Anfrage.
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self { ep, store, client, cache: Arc::new(Mutex::new(None)) }
     }
 
     /// Liefert (Zugriffstoken, Konto-ID) und erneuert bei Bedarf.
@@ -60,55 +66,22 @@ impl ChatgptAboProvider {
     /// Der Cache-Lock wird über die ganze Erneuerung gehalten: Zwei gleichzeitige
     /// Aufrufe dürfen nie beide mit demselben Refresh-Token erneuern, sonst verbrennt
     /// der zweite das schon rotierte Token und meldet das Abo ab.
+    ///
+    /// Erneuerung und Speichern laufen in einem eigenen Task, der den Lock mitnimmt.
+    /// Bricht der Aufrufer ab (Future verworfen), läuft der Task zu Ende: Das von
+    /// OpenAI schon rotierte Token wird trotzdem gespeichert, und bis dahin kann
+    /// kein zweiter Aufruf mit dem alten Token erneuern.
     pub async fn access(&self) -> Result<(String, String)> {
-        let mut cache = self.cache.lock().await;
+        let cache = self.cache.clone().lock_owned().await;
         if let Some(c) = cache.as_ref() {
             if c.expires_at.saturating_duration_since(Instant::now()) > REFRESH_MARGIN {
                 return Ok((c.access_token.clone(), c.account_id.clone()));
             }
         }
 
-        // Das Refresh-Token im Speicher hat Vorrang: Ist das Schreiben in den Keyring
-        // einmal gescheitert, steht dort noch ein bereits verbrauchtes Token.
-        let current = match cache.as_ref() {
-            Some(c) => StoredLogin { refresh_token: c.refresh_token.clone(), account_id: c.account_id.clone() },
-            None => self
-                .store
-                .load()
-                .ok_or_else(|| AppError::AboLoggedOut("nicht angemeldet".into()))?,
-        };
-
-        let ts = match refresh(&self.client, &self.ep, &current.refresh_token).await {
-            Ok(ts) => ts,
-            Err(AppError::AboLoggedOut(msg)) => {
-                self.store.delete();
-                *cache = None;
-                return Err(AppError::AboLoggedOut(msg));
-            }
-            Err(e) => return Err(e),
-        };
-
-        let account_id = account_id_from_jwt(&ts.access_token).unwrap_or(current.account_id.clone());
-        // Nur ersetzen, wenn wirklich ein neues Refresh-Token kam.
-        let refresh_token = ts.refresh_token.unwrap_or(current.refresh_token.clone());
-        let next = StoredLogin { refresh_token, account_id };
-        if next != current {
-            if let Err(e) = self.store.save(&next) {
-                // Zugriff funktioniert trotzdem; das neue Token bleibt im Speicher und
-                // wird bei der nächsten Erneuerung verwendet und erneut gespeichert.
-                eprintln!("[chatgpt_abo] Anmeldung konnte nicht gespeichert werden: {e}");
-            }
-        }
-
-        let token = CachedToken {
-            access_token: ts.access_token,
-            account_id: next.account_id,
-            refresh_token: next.refresh_token,
-            expires_at: Instant::now() + Duration::from_secs(ts.expires_in_secs),
-        };
-        let out = (token.access_token.clone(), token.account_id.clone());
-        *cache = Some(token);
-        Ok(out)
+        let task = tokio::spawn(refresh_locked(cache, self.client.clone(), self.ep.clone(), self.store.clone()));
+        task.await
+            .map_err(|e| AppError::Llm(format!("Token-Erneuerung abgebrochen: {e}")))?
     }
 
     /// Nach der Anmeldung (Task 3): frische Token direkt in den Cache legen.
@@ -129,6 +102,53 @@ impl ChatgptAboProvider {
             c.expires_at = Instant::now();
         }
     }
+}
+
+/// Erneuert unter gehaltenem Lock und schreibt das Ergebnis in Store und Cache.
+async fn refresh_locked(
+    mut cache: OwnedMutexGuard<Option<CachedToken>>,
+    client: reqwest::Client,
+    ep: Endpoints,
+    store: Arc<dyn AboStore>,
+) -> Result<(String, String)> {
+    // Das Refresh-Token im Speicher hat Vorrang: Ist das Schreiben in den Keyring
+    // einmal gescheitert, steht dort noch ein bereits verbrauchtes Token.
+    let current = match cache.as_ref() {
+        Some(c) => StoredLogin { refresh_token: c.refresh_token.clone(), account_id: c.account_id.clone() },
+        None => store.load().ok_or_else(|| AppError::AboLoggedOut("nicht angemeldet".into()))?,
+    };
+
+    let ts = match refresh(&client, &ep, &current.refresh_token).await {
+        Ok(ts) => ts,
+        Err(AppError::AboLoggedOut(msg)) => {
+            store.delete();
+            *cache = None;
+            return Err(AppError::AboLoggedOut(msg));
+        }
+        Err(e) => return Err(e),
+    };
+
+    let account_id = account_id_from_jwt(&ts.access_token).unwrap_or(current.account_id.clone());
+    // Nur ersetzen, wenn wirklich ein neues Refresh-Token kam.
+    let refresh_token = ts.refresh_token.unwrap_or(current.refresh_token.clone());
+    let next = StoredLogin { refresh_token, account_id };
+    if next != current {
+        if let Err(e) = store.save(&next) {
+            // Zugriff funktioniert trotzdem; das neue Token bleibt im Speicher und
+            // wird bei der nächsten Erneuerung verwendet und erneut gespeichert.
+            eprintln!("[chatgpt_abo] Anmeldung konnte nicht gespeichert werden: {e}");
+        }
+    }
+
+    let token = CachedToken {
+        access_token: ts.access_token,
+        account_id: next.account_id,
+        refresh_token: next.refresh_token,
+        expires_at: Instant::now() + Duration::from_secs(ts.expires_in_secs),
+    };
+    let out = (token.access_token.clone(), token.account_id.clone());
+    *cache = Some(token);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -306,5 +326,32 @@ mod tests {
         assert_eq!(p.access().await.unwrap(), ("at-login".to_string(), "acc".to_string()));
         p.invalidate().await;
         assert_eq!(p.access().await.unwrap().0, jwt("acc"));
+    }
+
+    #[tokio::test]
+    async fn refresh_timeout_is_transient() {
+        // Antwort kommt erst nach dem (in Tests auf 1 s verkürzten) Timeout.
+        assert_transient(
+            ok_body(&jwt("acc"), Some("rt-neu"), 3600).set_delay(std::time::Duration::from_secs(3)),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_access_still_persists_rotated_token() {
+        let server = MockServer::start().await;
+        let delayed = ok_body(&jwt("acc"), Some("rt-neu"), 3600).set_delay(std::time::Duration::from_millis(300));
+        mock_token(&server, "rt-alt", delayed, 1).await;
+        let store = Arc::new(MemoryAboStore::with(login("rt-alt")));
+        let p = setup(&server, store.clone());
+
+        // Aufrufer gibt nach 50 ms auf, OpenAI hat zu diesem Zeitpunkt schon rotiert.
+        let r = tokio::time::timeout(std::time::Duration::from_millis(50), p.access()).await;
+        assert!(r.is_err(), "access() hätte abgebrochen werden sollen");
+
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        assert_eq!(store.load().unwrap().refresh_token, "rt-neu");
+        // Der Cache ist ebenfalls gefüllt: kein zweiter Refresh (expect(1)).
+        assert_eq!(p.access().await.unwrap().1, "acc");
     }
 }

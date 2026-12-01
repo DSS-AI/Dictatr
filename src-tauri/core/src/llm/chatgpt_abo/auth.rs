@@ -5,6 +5,7 @@ use crate::error::{AppError, Result};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use serde::Deserialize;
+use std::time::Duration;
 
 /// Ergebnis einer Erneuerung. Bewusst ohne `Debug`, damit Token nicht in Logs landen.
 pub struct TokenSet {
@@ -13,6 +14,13 @@ pub struct TokenSet {
     pub refresh_token: Option<String>,
     pub expires_in_secs: u64,
 }
+
+/// Gesamt-Timeout der Erneuerung; ein Timeout ist vorübergehend (`AppError::Llm`).
+/// In Tests verkürzt, damit der Timeout-Test nicht 30 s dauert.
+#[cfg(not(test))]
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Fallback, falls die Antwort kein `expires_in` trägt.
 const DEFAULT_EXPIRES_IN_SECS: u64 = 3600;
@@ -56,6 +64,7 @@ pub async fn refresh(client: &reqwest::Client, ep: &Endpoints, refresh_token: &s
     let resp = client
         .post(format!("{}/oauth/token", ep.auth_base))
         .json(&body)
+        .timeout(REFRESH_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Llm(format!("Token-Erneuerung fehlgeschlagen: {}", e.without_url())))?;
@@ -68,6 +77,7 @@ pub async fn refresh(client: &reqwest::Client, ep: &Endpoints, refresh_token: &s
         return Err(AppError::Llm(format!("Token-Erneuerung vorübergehend fehlgeschlagen ({status})")));
     }
 
+    // Auch ein Timeout beim Lesen des Bodys landet hier und ist damit vorübergehend.
     let parsed: TokenResponse = resp
         .json()
         .await
