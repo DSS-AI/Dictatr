@@ -5,6 +5,7 @@ import { ipc } from "../ipc";
 import type { AppConfig } from "../types";
 import InfoTip from "../components/InfoTip";
 import HotkeyRecorder from "../components/HotkeyRecorder";
+import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 import { checkForUpdate, installUpdate, type DownloadProgress } from "../lib/updater";
 import type { Update } from "@tauri-apps/plugin-updater";
 
@@ -20,6 +21,7 @@ export default function General() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [version, setVersion] = useState<string>("");
   const [upd, setUpd] = useState<UpdateState>({ kind: "idle" });
+  const saveStatus = useSaveStatus();
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
   useEffect(() => { getVersion().then(setVersion).catch(() => setVersion("?")); }, []);
@@ -29,7 +31,7 @@ export default function General() {
   const save = (patch: Partial<AppConfig["general"]>) => {
     const next = { ...cfg, general: { ...cfg.general, ...patch } };
     setCfg(next);
-    ipc.saveConfig(next);
+    saveStatus.track(ipc.saveConfig(next));
   };
 
   const runCheck = async () => {
@@ -58,7 +60,10 @@ export default function General() {
   const showTips = cfg.general.show_tooltips !== false;
   return (
     <div className="page">
-      <h1>Allgemein</h1>
+      <div className="page-head">
+        <h1>Allgemein</h1>
+        <SaveStatus state={saveStatus.state} />
+      </div>
       <p className="page-intro">
         Verhalten der App selbst: Autostart, Signaltöne, Aufnahme-Overlay, Hilfetexte,
         den Hotkey für den Prompt-Manager und Updates. Die Spracherkennung richten Sie

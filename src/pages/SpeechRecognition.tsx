@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ipc } from "../ipc";
 import type { AppConfig } from "../types";
 import InfoTip from "../components/InfoTip";
@@ -15,9 +15,12 @@ export default function SpeechRecognition() {
   const [probe, setProbe] = useState<ProbeState>({ kind: "idle" });
   const [cfSecretInput, setCfSecretInput] = useState<string>("");
   const [cfSecretStored, setCfSecretStored] = useState<boolean>(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
   useEffect(() => { ipc.hasCfAccessSecret().then(setCfSecretStored).catch(() => {}); }, []);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   if (!cfg) return <div className="page">Lade…</div>;
 
@@ -41,14 +44,34 @@ export default function SpeechRecognition() {
     }
   };
 
+  // Leeres Feld speichert nie: Löschen geht nur über „Secret entfernen“.
   const saveCfSecret = async () => {
+    if (!cfSecretInput) return;
     try {
       await ipc.setCfAccessSecret(cfSecretInput);
-      setCfSecretStored(cfSecretInput.length > 0);
+      setCfSecretStored(true);
       setCfSecretInput("");
       setProbe({ kind: "idle" });
     } catch (e) {
       alert("Speichern fehlgeschlagen: " + String(e));
+    }
+  };
+
+  // Zwei Klicks: erster Klick fragt nach, zweiter innerhalb von 5 s entfernt.
+  const removeCfSecret = async () => {
+    clearTimeout(confirmTimer.current);
+    if (!confirmRemove) {
+      setConfirmRemove(true);
+      confirmTimer.current = setTimeout(() => setConfirmRemove(false), 5000);
+      return;
+    }
+    setConfirmRemove(false);
+    try {
+      await ipc.setCfAccessSecret("");
+      setCfSecretStored(false);
+      setProbe({ kind: "idle" });
+    } catch (e) {
+      alert("Entfernen fehlgeschlagen: " + String(e));
     }
   };
 
@@ -65,7 +88,7 @@ export default function SpeechRecognition() {
       <section className="card">
         <h2 className="card-title">GPU-Server</h2>
         <p className="card-text">Für Profile mit Spracherkennung über „GPU-Server“.</p>
-        <label>Server-Adresse<InfoTip enabled={showTips} text="Root-URL des OpenAI-kompatiblen Whisper-Servers (z. B. faster-whisper-server im LAN). Dictatr ruft /v1/audio/transcriptions an dieser Adresse auf. Das Schema kann weggelassen werden — ohne Präfix wird https:// angenommen." />
+        <label>Server-Adresse<InfoTip enabled={showTips} text="Root-URL des OpenAI-kompatiblen Whisper-Servers (z. B. faster-whisper-server im LAN). Dictatr ruft /v1/audio/transcriptions an dieser Adresse auf. Das Schema kann weggelassen werden — ohne Präfix wird https:// angenommen. Ein mitkopierter API-Pfad ab /v1 (z. B. /v1/models) wird abgeschnitten." />
           <input value={cfg.general.remote_whisper_url}
             onChange={e => { save({ remote_whisper_url: e.target.value }); setProbe({ kind: "idle" }); }}
             placeholder="whisper.example.com oder http://192.168.1.5:8000" />
@@ -76,14 +99,14 @@ export default function SpeechRecognition() {
             onChange={e => { save({ cf_access_client_id: e.target.value }); setProbe({ kind: "idle" }); }}
             placeholder="xxxxxxxxxxxx.access" />
         </label>
-        <label>Cloudflare Access Client-Secret<InfoTip enabled={showTips} text="Das zugehörige Service-Token-Secret. Wird im OS-Keyring gespeichert, nicht in der config.json. Leer lassen und auf Speichern klicken, um ein gespeichertes Secret zu löschen." />
+        <label>Cloudflare Access Client-Secret<InfoTip enabled={showTips} text="Das zugehörige Service-Token-Secret. Wird im OS-Keyring gespeichert, nicht in der config.json. Ein gespeichertes Secret löschen Sie mit „Secret entfernen“." />
           <input type="password"
             value={cfSecretInput}
             onChange={e => setCfSecretInput(e.target.value)}
             placeholder={cfSecretStored ? "●●●●●●●● (gespeichert)" : "Noch nicht gespeichert"} />
         </label>
         <div className="actions">
-          <button className="primary" onClick={saveCfSecret}>Secret speichern</button>
+          <button className="primary" onClick={saveCfSecret} disabled={!cfSecretInput}>Secret speichern</button>
           <button
             onClick={runProbe}
             disabled={probe.kind === "probing" || !cfg.general.remote_whisper_url.trim()}
@@ -91,6 +114,11 @@ export default function SpeechRecognition() {
             {probe.kind === "probing" ? "Teste…" : "Verbindung testen"}
           </button>
           {cfSecretStored && <span className="badge badge-ok">Secret im Keyring</span>}
+          {cfSecretStored && (
+            <button className="danger" onClick={removeCfSecret} style={{ marginLeft: "auto" }}>
+              {confirmRemove ? "Wirklich entfernen?" : "Secret entfernen"}
+            </button>
+          )}
         </div>
         {probe.kind === "ok" && <p className="status-ok">{probe.message}</p>}
         {probe.kind === "error" && <p className="status-fehler">{probe.message}</p>}

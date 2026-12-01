@@ -6,14 +6,24 @@ import InfoTip from "../components/InfoTip";
 
 type TestState = { status: "idle" | "running" | "ok" | "error"; message?: string };
 
-const PROVIDER_PRESETS: Partial<Record<ProviderType, { base_url: string; default_model: string; model_hint?: string }>> = {
-  openai:            { base_url: "https://api.openai.com",         default_model: "gpt-4o-mini" },
-  openai_compatible: { base_url: "http://localhost:11434",         default_model: "llama3.1" },
-  open_router:       { base_url: "https://openrouter.ai/api",      default_model: "anthropic/claude-3.5-sonnet",
-                       model_hint: "Format: vendor/model — z. B. anthropic/claude-3.5-sonnet, openai/gpt-4o, google/gemini-2.5-pro" },
-  anthropic:         { base_url: "https://api.anthropic.com",      default_model: "claude-3-5-sonnet-latest" },
-  ollama:            { base_url: "http://localhost:11434",         default_model: "llama3.1" },
+// Presets setzen kein Modell: Der Beispielwert steht nur als Platzhalter im Feld.
+const PROVIDER_PRESETS: Partial<Record<ProviderType, { base_url: string; default_model: string; placeholder?: string; model_hint?: string }>> = {
+  openai:            { base_url: "https://api.openai.com",         default_model: "", placeholder: "z. B. gpt-4o-mini" },
+  openai_compatible: { base_url: "http://localhost:11434",         default_model: "", placeholder: "z. B. llama3.1" },
+  open_router:       { base_url: "https://openrouter.ai/api",      default_model: "", placeholder: "z. B. google/gemini-2.5-flash",
+                       model_hint: "Format: vendor/model — z. B. google/gemini-2.5-flash, openai/gpt-4o-mini" },
+  anthropic:         { base_url: "https://api.anthropic.com",      default_model: "", placeholder: "z. B. claude-3-5-sonnet-latest" },
+  ollama:            { base_url: "http://localhost:11434",         default_model: "", placeholder: "z. B. llama3.1" },
   chatgpt_abo:       { base_url: "",                               default_model: "" },
+};
+
+const TYPE_LABELS: Record<ProviderType, string> = {
+  openai: "OpenAI",
+  open_router: "OpenRouter",
+  anthropic: "Anthropic",
+  ollama: "Ollama",
+  chatgpt_abo: "ChatGPT (Abo)",
+  openai_compatible: "OpenAI-kompatibel (Groq, LiteLLM, Custom)",
 };
 
 const LOGIN_LIMIT_MS = 15 * 60 * 1000;
@@ -29,6 +39,7 @@ function AboSection({ id, ts, onTest, onModels }: {
   const [error, setError] = useState<string | null>(null);
   const [modelsBusy, setModelsBusy] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelsLoaded, setModelsLoaded] = useState<number | null>(null);
   const run = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -41,6 +52,7 @@ function AboSection({ id, ts, onTest, onModels }: {
   useEffect(() => { mounted.current = true; refresh(); return () => { mounted.current = false; run.current++; clearTimeout(timer.current); }; }, [id]);
 
   const startLogin = async () => {
+    setModelsLoaded(null);
     stopPolling();
     setError(null);
     const me = ++run.current;
@@ -74,6 +86,7 @@ function AboSection({ id, ts, onTest, onModels }: {
   };
 
   const logout = async () => {
+    setModelsLoaded(null);
     stopPolling();
     try { await ipc.aboLogout(id); } catch (e) { setError(String(e)); }
     refresh();
@@ -82,7 +95,12 @@ function AboSection({ id, ts, onTest, onModels }: {
   const updateModels = async () => {
     setModelsBusy(true);
     setModelsError(null);
-    try { onModels(id, await ipc.aboListModels(id)); }
+    setModelsLoaded(null);
+    try {
+      const models = await ipc.aboListModels(id);
+      onModels(id, models);
+      setModelsLoaded(models.length);
+    }
     catch (e) { setModelsError(String(e)); }
     finally { setModelsBusy(false); }
   };
@@ -106,15 +124,20 @@ function AboSection({ id, ts, onTest, onModels }: {
       <div className="actions">
         {login
           ? <button onClick={stopPolling}>Abbrechen</button>
-          : <button className="primary" onClick={startLogin}>Anmelden</button>}
-        <button onClick={logout}>Abmelden</button>
+          : !status?.logged_in && <button className="primary" onClick={startLogin}>Anmelden</button>}
+        {status?.logged_in && <button onClick={logout}>Abmelden</button>}
         <button onClick={updateModels} disabled={modelsBusy}>
           {modelsBusy ? "Lade…" : "Modelle aktualisieren"}
         </button>
-        <button onClick={async () => { await onTest(); refresh(); }} disabled={ts.status === "running"}>
+        <button onClick={async () => { setModelsLoaded(null); await onTest(); refresh(); }} disabled={ts.status === "running"}>
           {ts.status === "running" ? "Teste…" : "Verbindung testen"}
         </button>
       </div>
+      {modelsLoaded !== null && (
+        <p className="hint" style={{ marginTop: 0 }}>
+          {modelsLoaded === 1 ? "1 Modell geladen" : `${modelsLoaded} Modelle geladen`}
+        </p>
+      )}
       {modelsError && <p className="status-fehler">Fehler: {modelsError}</p>}
       {status?.logged_in && (
         <p className="hint" style={{ marginTop: 0 }}>
@@ -129,6 +152,7 @@ export default function Providers() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [testState, setTestState] = useState<Record<string, TestState>>({});
+  const [pendingType, setPendingType] = useState<Record<string, ProviderType>>({});
 
   const cfgRef = useRef<AppConfig | null>(null);
   cfgRef.current = cfg;
@@ -172,19 +196,31 @@ export default function Providers() {
     const preset = PROVIDER_PRESETS[t];
     const currentPreset = PROVIDER_PRESETS[current.type];
     const patch: Partial<LlmProviderConfig> = { type: t };
-    // Only overwrite fields that still hold the previous preset default — if
-    // the user customized base_url / default_model, keep their value.
-    if (preset) {
-      if (!currentPreset || current.base_url === currentPreset.base_url) {
-        patch.base_url = preset.base_url;
-      }
-      if (!currentPreset || current.default_model === currentPreset.default_model) {
-        patch.default_model = preset.default_model;
-      }
+    // Only overwrite a base_url that still holds the previous preset default.
+    // The model is never replaced by a preset value.
+    if (preset && (!currentPreset || current.base_url === currentPreset.base_url)) {
+      patch.base_url = preset.base_url;
     }
     if (t === "chatgpt_abo") { patch.base_url = ""; patch.default_model = ""; }
     update(i, patch);
   };
+
+  const usedBy = (id: string) => cfg.profiles.filter(pf =>
+    pf.llm_transcription.llm_provider_id === id || pf.post_processing.llm_provider_id === id);
+
+  // Wird der Anbieter von Profilen benutzt, erst in der Karte nachfragen.
+  const requestType = (i: number, t: ProviderType) => {
+    const current = cfg.providers[i];
+    if (t === current.type) return;
+    if (usedBy(current.id).length > 0) {
+      setPendingType(s => ({ ...s, [current.id]: t }));
+      return;
+    }
+    changeType(i, t);
+  };
+
+  const clearPending = (id: string) =>
+    setPendingType(s => { const { [id]: _, ...rest } = s; return rest; });
 
   const remove = (i: number) => {
     if (cfg.providers[i].type === "chatgpt_abo") aboCleanup(cfg.providers[i].id);
@@ -227,20 +263,37 @@ export default function Providers() {
       {cfg.providers.map((p, i) => {
         const preset = PROVIDER_PRESETS[p.type];
         const ts = testState[p.id] ?? { status: "idle" as const };
+        const pending = pendingType[p.id];
         return (
           <section className="card" key={p.id}>
             <h2 className="card-title">{p.name || "(ohne Namen)"}</h2>
             <label>Name<input value={p.name} onChange={e => update(i, { name: e.target.value })} /></label>
             <label>Typ<InfoTip enabled={showTips} text="Art des Zugangs. OpenAI-kompatibel (Groq, LiteLLM, Ollama, OpenRouter) nutzt /v1/chat/completions mit Bearer-Auth. Anthropic hat eine eigene API-Form. ChatGPT (Abo) meldet sich mit Ihrem ChatGPT-Konto an statt mit einem API-Key." />
-              <select value={p.type} onChange={e => changeType(i, e.target.value as ProviderType)}>
-                <option value="openai">OpenAI</option>
-                <option value="open_router">OpenRouter</option>
-                <option value="anthropic">Anthropic</option>
-                <option value="ollama">Ollama</option>
-                <option value="chatgpt_abo">ChatGPT (Abo)</option>
-                <option value="openai_compatible">OpenAI-kompatibel (Groq, LiteLLM, Custom)</option>
+              <select value={p.type} onChange={e => requestType(i, e.target.value as ProviderType)}>
+                <option value="openai">{TYPE_LABELS.openai}</option>
+                <option value="open_router">{TYPE_LABELS.open_router}</option>
+                <option value="anthropic">{TYPE_LABELS.anthropic}</option>
+                <option value="ollama">{TYPE_LABELS.ollama}</option>
+                <option value="chatgpt_abo">{TYPE_LABELS.chatgpt_abo}</option>
+                <option value="openai_compatible">{TYPE_LABELS.openai_compatible}</option>
               </select>
             </label>
+            {pending && (() => {
+              const users = usedBy(p.id);
+              return (
+                <div className="box box-warnung">
+                  <p>
+                    Dieser Anbieter wird von {users.length} Profil(en) benutzt
+                    ({users.map(u => u.name).join(", ")}). Typ trotzdem ändern?
+                    <br />Neuer Typ: {TYPE_LABELS[pending]}
+                  </p>
+                  <div className="actions" style={{ marginBottom: 0 }}>
+                    <button onClick={() => { clearPending(p.id); changeType(i, pending); }}>Typ ändern</button>
+                    <button className="ghost" onClick={() => clearPending(p.id)}>Abbrechen</button>
+                  </div>
+                </div>
+              );
+            })()}
             {p.type === "chatgpt_abo" ? (
               <AboSection id={p.id} ts={ts} onTest={() => testKey(p.id)}
                 onModels={setModels} />
@@ -250,7 +303,8 @@ export default function Providers() {
                   <input value={p.base_url} onChange={e => update(i, { base_url: e.target.value })} />
                 </label>
                 <label>Standardmodell<InfoTip enabled={showTips} text="Wird benutzt, wenn im Profil kein anderes Modell eingetragen ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
-                  <input value={p.default_model} onChange={e => update(i, { default_model: e.target.value })} />
+                  <input value={p.default_model} placeholder={preset?.placeholder}
+                    onChange={e => update(i, { default_model: e.target.value })} />
                 </label>
                 {preset?.model_hint && <p className="hint">{preset.model_hint}</p>}
                 <label>API-Key<InfoTip enabled={showTips} text="Wird im OS-Keyring gespeichert (Windows Credential Manager bzw. macOS Keychain), nicht in der config.json." />

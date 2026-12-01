@@ -55,7 +55,7 @@ export default function History() {
             >
               <span className="list-title">{e.text}</span>
               <span className="list-meta">
-                <span className="mono">{new Date(e.timestamp).toLocaleString("de-DE")}</span>
+                <span className="mono">{new Date(e.timestamp).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                 <span>{e.profile_name}</span>
                 <span>{BACKEND_LABELS[e.backend_id] ?? e.backend_id}</span>
                 <span className="mono">{e.duration_ms} ms</span>

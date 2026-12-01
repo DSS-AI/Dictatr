@@ -26,13 +26,29 @@ fn default_remote_whisper_url() -> String {
 /// Ensure a user-entered URL has a scheme. Bare hostnames like
 /// `whisper.example.com` get `https://` prepended; IPs on well-known LAN
 /// ports stay `http://` only if the user typed that explicitly.
+/// A pasted API path is cut off at the first `/v1` path segment
+/// (`…/v1`, `…/v1/models`, `…/v1/audio/transcriptions`), because Dictatr
+/// appends `/v1/audio/transcriptions` itself. Other path prefixes stay.
 pub fn normalize_remote_url(url: &str) -> String {
     let trimmed = url.trim().trim_end_matches('/');
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+    let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         trimmed.to_string()
     } else {
         format!("https://{trimmed}")
+    };
+    let path_start = with_scheme
+        .find("://")
+        .map(|i| i + 3)
+        .and_then(|host| with_scheme[host..].find('/').map(|p| host + p));
+    let Some(path_start) = path_start else { return with_scheme };
+    let mut offset = path_start;
+    for segment in with_scheme[path_start + 1..].split('/') {
+        if segment == "v1" {
+            return with_scheme[..offset].to_string();
+        }
+        offset += 1 + segment.len();
     }
+    with_scheme
 }
 
 fn default_true() -> bool { true }
@@ -159,5 +175,37 @@ mod tests {
         assert_eq!(normalize_remote_url("http://192.168.1.5:8000"), "http://192.168.1.5:8000");
         assert_eq!(normalize_remote_url("https://whisper.example.com"), "https://whisper.example.com");
         assert_eq!(normalize_remote_url("https://whisper.example.com/"), "https://whisper.example.com");
+    }
+
+    #[test]
+    fn strips_v1_models_suffix() {
+        assert_eq!(normalize_remote_url("http://192.168.1.5:8000/v1/models"), "http://192.168.1.5:8000");
+    }
+
+    #[test]
+    fn strips_v1_suffix() {
+        assert_eq!(normalize_remote_url("https://whisper.example.com/v1"), "https://whisper.example.com");
+        assert_eq!(normalize_remote_url("whisper.example.com/v1/"), "https://whisper.example.com");
+    }
+
+    #[test]
+    fn strips_v1_audio_transcriptions_suffix() {
+        assert_eq!(
+            normalize_remote_url("https://whisper.example.com/v1/audio/transcriptions"),
+            "https://whisper.example.com"
+        );
+    }
+
+    #[test]
+    fn keeps_plain_host() {
+        assert_eq!(normalize_remote_url("http://192.168.1.5:8000"), "http://192.168.1.5:8000");
+        assert_eq!(normalize_remote_url("https://v1.example.com"), "https://v1.example.com");
+    }
+
+    #[test]
+    fn keeps_path_prefix_without_v1() {
+        assert_eq!(normalize_remote_url("https://host/whisper"), "https://host/whisper");
+        assert_eq!(normalize_remote_url("https://host/whisper/v1/models"), "https://host/whisper");
+        assert_eq!(normalize_remote_url("https://host/v10"), "https://host/v10");
     }
 }

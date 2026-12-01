@@ -4,15 +4,17 @@ import { ipc } from "../ipc";
 import type { AppConfig, Profile } from "../types";
 import HotkeyRecorder from "../components/HotkeyRecorder";
 import InfoTip from "../components/InfoTip";
+import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 
 export default function Profiles() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
+  const saveStatus = useSaveStatus();
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
 
   if (!cfg) return <div className="page">Lade…</div>;
 
-  const save = (next: AppConfig) => { setCfg(next); ipc.saveConfig(next); };
+  const save = (next: AppConfig) => { setCfg(next); saveStatus.track(ipc.saveConfig(next)); };
 
   const add = () => {
     const p: Profile = {
@@ -43,7 +45,10 @@ export default function Profiles() {
 
   return (
     <div className="page">
-      <h1>Profile</h1>
+      <div className="page-head">
+        <h1>Profile</h1>
+        <SaveStatus state={saveStatus.state} />
+      </div>
       <p className="page-intro">
         Ein Profil legt fest, was ein Hotkey auslöst: wie die Sprache erkannt wird, in welcher
         Sprache Sie sprechen und ob eine KI den Text danach überarbeitet. Legen Sie für jede
