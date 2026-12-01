@@ -97,12 +97,13 @@ Dictatr/
     ├── BUILD-MACOS.md                # macOS-Build-Guide
     ├── RELEASE.md                    # Release-Prozess (CI primär, manuell Fallback)
     ├── CHANGELOG.md                  # Versions-Log
-    └── superpowers/                  # Design-Spec + Phase-1-Implementation-Plan
-        ├── specs/2026-04-13-dictatr-dictation-design.md
-        └── plans/2026-04-13-dictatr-phase1-mvp.md
+    ├── HANDOFF-prompt-manager.md     # Übergabe-Notiz Prompt-Manager (v0.1.10)
+    └── superpowers/                  # Specs + Implementierungspläne
+        ├── specs/                    # 2026-04-13 Dictation-Design, 2026-12-01 ChatGPT-Abo
+        └── plans/                    # 2026-04-13 Phase-1-MVP, 2026-12-01 ChatGPT-Abo, 2026-12-01 Design V3 + UI-Fixes
 ```
 
-`.claude/` (Projekt-lokale Commands/Skills/Context) und `.dictatr/` (Updater-Private-Key auf Windows) sind gitignored und nicht im Repo.
+`.claude/` (Projekt-lokale Commands/Skills/Context), `.dictatr/` (Updater-Private-Key auf Windows) und `aios-uploads/` (lokale Screenshots) sind gitignored und nicht im Repo.
 
 ---
 
