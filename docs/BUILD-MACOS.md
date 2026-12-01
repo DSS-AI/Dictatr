@@ -1,6 +1,6 @@
 # Dictatr — macOS Build
 
-Gilt für `feat/macos-port`. Feature-Parität mit Windows inklusive lokalem
+Gilt für `master`. Feature-Parität mit Windows inklusive lokalem
 Whisper, mit folgenden Einschränkungen:
 
 - Multimedia-/Systemtasten (`LaunchMail`, `VolumeUp`, …) sind Windows-only
@@ -34,7 +34,6 @@ brew install cmake
 ```bash
 git clone https://github.com/DSS-AI/Dictatr.git
 cd Dictatr
-git checkout feat/macos-port
 bun install
 ```
 

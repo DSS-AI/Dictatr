@@ -125,10 +125,10 @@ Profile binden Hotkey + Backend + Sprache + Post-Processing-Einstellungen zusamm
 
 | Pfad | Inhalt |
 |---|---|
-| `%APPDATA%/Dictatr/config.json` | Profile, LLM-Provider-Metadaten, UI-Einstellungen |
-| `%APPDATA%/Dictatr/vocabulary.txt` | Eigene Begriffe (eine Zeile pro Eintrag) |
-| `%APPDATA%/Dictatr/history.db` | SQLite-History |
-| `%APPDATA%/Dictatr/models/ggml-base.bin` | Lokales Whisper-Modell (~140 MB, separat runterladen) |
+| `%APPDATA%\dss\Dictatr\config\config.json` | Profile, LLM-Provider-Metadaten, UI-Einstellungen |
+| `%APPDATA%\dss\Dictatr\data\vocabulary.txt` | Eigene Begriffe (eine Zeile pro Eintrag) |
+| `%APPDATA%\dss\Dictatr\data\history.db` | SQLite-History |
+| `%APPDATA%\dss\Dictatr\data\models\ggml-*.bin` | Lokales Whisper-Modell (~140 MB, separat runterladen) |
 | Windows Credential Manager | API-Keys (Service „Dictatr") |
 
 macOS-Äquivalent: `~/Library/Application Support/Dictatr/`.
@@ -145,13 +145,13 @@ cd src-tauri && cargo test -p dictatr-core
 bunx tsc --noEmit
 ```
 
-Stand v0.1.9: **32 von 33 Rust-Unit-Tests grün** (1 ignored) (Ringbuffer, Resample, State-Machine, Hotkey-Parsing, Config-Serde, Profile-Validation, History, Prompt-Builder, wiremock für RemoteWhisper + OpenAI-compat, Whisper-Post-Filter wie `collapse_repetitions`/`strip_trailing_hallucinations`). Der wiremock-basierte `transcribes_against_mock_server` bleibt flaky. TS-Check 0 Fehler.
+Stand 01.12.2026 (v0.1.10 + Audio-/Single-Instance-Fix): **36 von 37 Rust-Unit-Tests grün** (1 ignored) (Ringbuffer, Resample, State-Machine, Hotkey-Parsing, Config-Serde, Profile-Validation, History, Prompt-Builder, wiremock für RemoteWhisper + OpenAI-compat, Whisper-Post-Filter wie `collapse_repetitions`/`strip_trailing_hallucinations`). Der wiremock-basierte `transcribes_against_mock_server` bleibt flaky. TS-Check 0 Fehler.
 
 ---
 
 ## Phasen-Stand
 
-### Phase 1 MVP — ✅ abgeschlossen (Branch `feat/phase1-mvp`)
+### Phase 1 MVP — ✅ abgeschlossen
 
 - Tauri-Skeleton, Settings-UI mit 6 Tabs, Tray-Icon, Overlay
 - Audio-Capture + globale Hotkeys (push-to-talk + toggle)
@@ -204,7 +204,7 @@ MSI wurde via `bun run tauri build` auf dem Windows-Host erstellt, auf einem fri
 
 ## Notes
 
-- **Branch-Strategie:** `master` enthält den initialen Template-Stand + Design-Docs. `feat/phase1-mvp` ist der aktuelle Arbeitszweig. PR/Merge nach Windows-Build-Verifikation.
+- **Branch-Strategie (seit 01.12.2026):** `master` ist der einzige Hauptzweig und trägt alle Releases. `feat/phase1-mvp` (Arbeitszweig bis v0.1.10) und `feat/macos-port` wurden per Fast-Forward nach `master` übernommen und gelöscht. Neue Arbeit in kurzlebigen Feature-Branches von `master` aus.
 - **Build-Abhängigkeiten auf Linux:** cpal braucht `libasound2-dev`, enigo braucht `libxdo-dev`, whisper-rs braucht `cmake` + `clang` + `libclang-dev` (nicht alle auf diesem Debian-Host installiert — Builds auf Windows-Host verschieben, wo MSVC alles mitbringt).
 - **Vom NAS-Mount bauen ist verboten:** Build-Artefakte gehören nicht auf die NAS (Locking + Performance). Unter Windows lokal nach `C:\Dev\Dictatr\` klonen.
 - **DSS-V-A-Transcribe bleibt unangetastet:** Das Remote-Whisper-Backend spricht den OpenAI-kompatiblen `faster-whisper-server` (speaches) an — Container `dss-v-a-transcribe-whisper-1` aus der DSS-V-A-Transcribe-Compose-Stack, erreichbar unter `http://192.168.178.43:8000/v1/audio/transcriptions` (GPU, RTX 5090). **Nicht** Port 8503 — das ist die Streamlit-App ohne `/v1/audio/transcriptions`-Endpoint. Am DSS-V-A-Transcribe-Code wird von diesem Projekt aus nichts geändert.

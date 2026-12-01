@@ -1,6 +1,6 @@
 # Dictatr — Windows Build & Test Guide
 
-Dieser Guide erklärt Schritt für Schritt, wie du den aktuellen Stand von `feat/phase1-mvp` auf einem Windows-Rechner baust, installierst und testest.
+Dieser Guide erklärt Schritt für Schritt, wie du den aktuellen Stand von `master` auf einem Windows-Rechner baust, installierst und testest.
 
 ---
 
@@ -45,12 +45,11 @@ https://git-scm.com/download/win
 
 ---
 
-## 2. Repo klonen und Branch auschecken
+## 2. Repo klonen
 
 ```powershell
-git clone <dein-git-remote> Dictatr
+git clone https://github.com/DSS-AI/Dictatr.git Dictatr
 cd Dictatr
-git checkout feat/phase1-mvp
 ```
 
 Falls das Repo nur auf dem Synology/Debian-Host liegt, kopiere den Ordner per SMB/SCP herüber oder initialisiere ein Git-Remote auf dem Debian-Server:
