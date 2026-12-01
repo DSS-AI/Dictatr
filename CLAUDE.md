@@ -67,7 +67,7 @@ bunx tsc --noEmit
 ```
 Dictatr/
 ├── .github/workflows/release.yml     # CI-Release: v*-Tag-Push baut signiert auf windows-latest
-├── CLAUDE.md, README.md              # Projekt-Doku
+├── CLAUDE.md, README.md, TECH_STACK.md  # Projekt-Doku, Versionen
 ├── package.json, bun.lock            # Frontend-Deps + Tauri-Skripte
 ├── tsconfig*.json, vite.config.ts    # TS- und Vite-Konfig
 ├── index.html, public/               # Frontend-Entry, statische Assets
@@ -145,7 +145,7 @@ cd src-tauri && cargo test -p dictatr-core
 bunx tsc --noEmit
 ```
 
-Stand 01.12.2026 (Branch `feat/design-v3`, v0.1.11 + ChatGPT-Abo + Design V3.1): **81 von 82 Rust-Unit-Tests grün** (1 ignored) (Ringbuffer, Resample, State-Machine, Hotkey-Parsing, Config-Serde, Profile-Validation, History, Prompt-Builder, wiremock für RemoteWhisper + OpenAI-compat, Whisper-Post-Filter wie `collapse_repetitions`/`strip_trailing_hallucinations`). Der wiremock-basierte `transcribes_against_mock_server` war nicht flaky, sondern veraltet (Mock-Pfad `/api/dictate` statt `/v1/audio/transcriptions`) und ist repariert. TS-Check 0 Fehler.
+Stand 01.12.2026 (v0.1.11 mit ChatGPT-Abo + Design V3.1): **81 von 82 Rust-Unit-Tests grün** (1 ignored) (Ringbuffer, Resample, State-Machine, Hotkey-Parsing, Config-Serde, Profile-Validation, History, Prompt-Builder, wiremock für RemoteWhisper + OpenAI-compat, Whisper-Post-Filter wie `collapse_repetitions`/`strip_trailing_hallucinations`). Der wiremock-basierte `transcribes_against_mock_server` war nicht flaky, sondern veraltet (Mock-Pfad `/api/dictate` statt `/v1/audio/transcriptions`) und ist repariert. TS-Check 0 Fehler.
 
 ---
 
@@ -221,6 +221,7 @@ MSI wurde via `bun run tauri build` auf dem Windows-Host erstellt, auf einem fri
 - **Wenn das Remote-Backend `error sending request for url`/Connection-Fehler liefert:** auf dem Debian-Host prüfen — `docker ps -a | grep whisper` (Container down?), `docker logs dss-v-a-transcribe-whisper-1` (häufig `CUDA out of memory`, weil die RTX 5090 mit SD/LLM geteilt wird), und `nvidia-smi` (bei `Driver/library version mismatch` nach `apt upgrade` ist ein Host-Reboot fällig — DKMS baut das neue Modul, geladenes ≠ installiertes bis zum Neustart). Sofort-Workaround ohne Server: in Dictatr lokales Whisper-Modell laden (Seite „Spracherkennung"), App neu starten, Profil-Backend auf „Lokal".
 - **LL-Hook-Dedup & verlorene KeyUps (harter Bug, 2026-06-18):** Wenn eine Hotkey-Aktion den **Vordergrund wechselt** (z.B. ein Fenster öffnet wie der Prompt-Manager), kann Windows das `WM_KEYUP` der Taste verschlucken. Die Auto-Repeat-Dedup im `WH_KEYBOARD_LL`-Hook (`hotkey_ll.rs`) darf sich darauf **nicht** verlassen, dass jedes KeyUp ankommt — sonst bleibt der „gedrückt"-Zustand hängen und der nächste echte Druck wird als Auto-Repeat verschluckt („Hotkey reagiert erst beim zweiten Mal"). Lösung: Auto-Repeat **zeitbasiert** erkennen (`pressed` speichert `Instant`, Schwelle `REPEAT_GAP = 600 ms`), nie über das KeyUp. **Debugging-Lehre:** Bei „Hotkey reagiert nicht zuverlässig" *zuerst* den Event-Pfad am Hook instrumentieren (KeyDown/KeyUp + `pressed`-Status loggen) — **nicht** das Fenster/Fokus-Verhalten. Vordergrund-Trickserei (`AttachThreadInput`/`SetForegroundWindow`-Grab) war hier eine teure Sackgasse.
 - **Dev-Rechner Vertrieb (WSL, `dss-ssh`):** Bauen und Git laufen über Windows-Werkzeuge (`cmd.exe`, `powershell.exe`, `git.exe`). Zwei Fallen vom 01.12.2026: (1) `bun install` aus der WSL-Sitzung kopiert Dateien aus dem Bun-Cache mit ACLs nur für `dss-ssh`, der Desktop-Benutzer bekommt dann EPERM auf `node_modules`; Abhilfe `icacls node_modules /reset /T /C /Q`. (2) Linux-`git` kann ein von `git.exe` angelegtes Worktree (`.worktrees/…`) nicht lesen, weil das gitdir ein Windows-Pfad ist; dort immer `git.exe` nehmen. `tauri dev` baut Rust bei Quelländerungen selbst neu.
+- **Config ist nicht abwärtskompatibel:** Eine `config.json`, die eine neuere Version geschrieben hat (z. B. Anbietertyp `chatgpt_abo` seit v0.1.11), lässt ältere Versionen beim Laden scheitern. Jede Seite bleibt dann bei „Lade…“, auch „Nach Updates suchen“ unter Allgemein. Abhilfe ist die MSI der neuen Version von Hand. Wer Entwicklerversionen gegen die echte Config testet, muss danach releasen oder die Config sichern.
 - **WebView2-reservierte F-Tasten meiden:** Die Dictatr-UI ist WebView2 — **F7** (Caret Browsing), F1/F3/F5/F11/F12 lösen Browser-Dialoge/Funktionen aus und sollten nicht als Hotkey vorgeschlagen werden. Gut: F6, F8, F9.
 
 ---

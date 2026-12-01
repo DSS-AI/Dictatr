@@ -105,3 +105,5 @@ Details zu Änderungen: [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 - React + TypeScript + Vite (Settings-UI)
 - whisper-rs (lokal), reqwest (remote + LLM), rodio (Sounds), global-hotkey + windows-sys (Hotkey-Hooks), enigo + arboard (Text-Injection)
 - bun als Paketmanager / Dev-Runner
+
+Versionen und externe Dienste im Detail: [`TECH_STACK.md`](TECH_STACK.md).
