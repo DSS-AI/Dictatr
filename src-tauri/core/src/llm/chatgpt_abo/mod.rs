@@ -1,6 +1,7 @@
 //! ChatGPT-Abo als LLM-Anbieter (Geräte-Anmeldung, Codex-Backend).
 
 pub mod auth;
+pub mod sse;
 pub mod store;
 
 pub const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
@@ -28,7 +29,9 @@ pub use auth::{account_id_from_jwt, email_from_jwt, refresh, TokenSet};
 pub use store::{AboStore, KeyringAboStore, MemoryAboStore, StoredLogin};
 
 use crate::error::{AppError, Result};
-use serde::Serialize;
+use crate::llm::LlmProvider;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -164,8 +167,8 @@ impl ChatgptAboProvider {
         self.store.delete();
     }
 
-    /// Nach der Anmeldung (Task 3): frische Token direkt in den Cache legen.
-    /// Speichert nicht im `AboStore`, das übernimmt der Aufrufer.
+    /// Nur für Tests: Token direkt in den Cache legen (ohne `AboStore`).
+    #[cfg(test)]
     pub(crate) async fn set_cached(&self, access_token: String, refresh_token: String, account_id: String, expires_in_secs: u64) {
         *self.cache.lock().await = Some(CachedToken {
             access_token,
@@ -181,6 +184,93 @@ impl ChatgptAboProvider {
         if let Some(c) = self.cache.lock().await.as_mut() {
             c.expires_at = Instant::now();
         }
+    }
+}
+
+/// Zeitlimit je Anfrage an die API (der Client selbst hat nur ein Verbindungs-Timeout).
+const API_TIMEOUT: Duration = Duration::from_secs(30);
+
+impl ChatgptAboProvider {
+    /// Schickt eine Anfrage mit den Abo-Kopfzeilen. Bei HTTP 401 wird das Zugriffstoken
+    /// verworfen (das Refresh-Token bleibt) und genau einmal neu versucht; ein zweites
+    /// 401 bedeutet abgemeldet. Gibt den Body einer erfolgreichen Antwort zurück.
+    async fn call_api(&self, build: impl Fn(&reqwest::Client) -> reqwest::RequestBuilder) -> Result<String> {
+        for attempt in 0..2 {
+            let (token, account_id) = self.access().await?;
+            let resp = build(&self.client)
+                .bearer_auth(&token)
+                .header("chatgpt-account-id", account_id)
+                .header("originator", "codex_cli_rs")
+                .timeout(API_TIMEOUT)
+                .send()
+                .await
+                .map_err(|e| AppError::Llm(e.to_string()))?;
+            let status = resp.status();
+            if status == reqwest::StatusCode::UNAUTHORIZED {
+                if attempt == 0 {
+                    self.invalidate().await;
+                    continue;
+                }
+                return Err(AppError::AboLoggedOut("vom Dienst abgelehnt (401)".into()));
+            }
+            let body = resp.text().await.map_err(|e| AppError::Llm(e.to_string()))?;
+            if !status.is_success() {
+                let short: String = body.chars().take(300).collect();
+                return Err(AppError::Llm(format!("{status}: {short}")));
+            }
+            return Ok(body);
+        }
+        Err(AppError::AboLoggedOut("vom Dienst abgelehnt (401)".into()))
+    }
+
+    /// Modelle, die das Abo anbietet: nur `visibility == "list"`, nach `priority`
+    /// aufsteigend (fehlend = ans Ende).
+    pub async fn list_models(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Model {
+            slug: String,
+            visibility: Option<String>,
+            priority: Option<f64>,
+        }
+        #[derive(Deserialize)]
+        struct Models {
+            #[serde(default)]
+            models: Vec<Model>,
+        }
+        let url = format!("{}/models", self.ep.api_base);
+        let body = self
+            .call_api(|c| c.get(&url).query(&[("client_version", CLIENT_VERSION)]))
+            .await?;
+        let parsed: Models = serde_json::from_str(&body).map_err(|e| AppError::Llm(format!("Modellliste ungültig: {e}")))?;
+        let mut models: Vec<Model> = parsed.models.into_iter().filter(|m| m.visibility.as_deref() == Some("list")).collect();
+        models.sort_by(|a, b| a.priority.unwrap_or(f64::INFINITY).total_cmp(&b.priority.unwrap_or(f64::INFINITY)));
+        Ok(models.into_iter().map(|m| m.slug).collect())
+    }
+}
+
+#[async_trait]
+impl LlmProvider for ChatgptAboProvider {
+    fn id(&self) -> &'static str {
+        "chatgpt-abo"
+    }
+
+    async fn complete(&self, system: &str, user: &str, model: &str) -> Result<String> {
+        let payload = serde_json::json!({
+            "model": model,
+            "instructions": system,
+            "input": [{
+                "type": "message",
+                "role": "user",
+                "content": [{ "type": "input_text", "text": user }]
+            }],
+            "stream": true,
+            "store": false,
+        });
+        let url = format!("{}/responses", self.ep.api_base);
+        let body = self
+            .call_api(|c| c.post(&url).header("OpenAI-Beta", "responses=experimental").json(&payload))
+            .await?;
+        sse::text_from_sse(&body)
     }
 }
 
@@ -563,5 +653,121 @@ mod tests {
         // Keine Mocks gemountet: ein Netzaufruf wäre ein 404 und damit ein Llm-Fehler.
         assert!(matches!(p.access().await, Err(AppError::AboLoggedOut(_))));
         assert_eq!(p.status().await, AboStatus { logged_in: false, email: None });
+    }
+
+    // --- Modellaufruf und Modellliste ---
+
+    use crate::llm::LlmProvider;
+    use wiremock::matchers::{body_partial_json, header, query_param};
+
+    fn sse_ok(text: &str) -> ResponseTemplate {
+        let body = format!(
+            "data: {}\n\ndata: {}\n\n",
+            serde_json::json!({"type":"response.output_text.delta","delta":text}),
+            serde_json::json!({"type":"response.completed"})
+        );
+        ResponseTemplate::new(200).set_body_raw(body, "text/event-stream")
+    }
+
+    #[tokio::test]
+    async fn complete_sends_required_fields() {
+        let server = MockServer::start().await;
+        let access = jwt("acc-1");
+        mock_token(&server, "rt-alt", ok_body(&access, Some("rt-neu"), 3600), 1).await;
+        Mock::given(method("POST"))
+            .and(path("/responses"))
+            .and(header("authorization", format!("Bearer {access}").as_str()))
+            .and(header("chatgpt-account-id", "acc-1"))
+            .and(header("originator", "codex_cli_rs"))
+            .and(header("OpenAI-Beta", "responses=experimental"))
+            .and(body_partial_json(serde_json::json!({
+                "model": "gpt-x",
+                "stream": true,
+                "store": false,
+                "instructions": "SYS",
+                "input": [{"type":"message","role":"user","content":[{"type":"input_text","text":"hallo"}]}]
+            })))
+            .respond_with(sse_ok("Korrigiert."))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+
+        assert_eq!(p.complete("SYS", "hallo", "gpt-x").await.unwrap(), "Korrigiert.");
+        let reqs = server.received_requests().await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&reqs.iter().find(|r| r.url.path() == "/responses").unwrap().body).unwrap();
+        assert!(body.get("max_output_tokens").is_none());
+        assert_eq!(p.id(), "chatgpt-abo");
+    }
+
+    #[tokio::test]
+    async fn complete_retries_once_on_401() {
+        let server = MockServer::start().await;
+        let (a1, a2) = (jwt("acc-1"), jwt("acc-2"));
+        mock_token(&server, "rt-alt", ok_body(&a1, Some("rt-neu"), 3600), 1).await;
+        // Der Neuversuch muss mit dem rotierten Token erneuern.
+        mock_token(&server, "rt-neu", ok_body(&a2, Some("rt-neu2"), 3600), 1).await;
+        Mock::given(method("POST"))
+            .and(path("/responses"))
+            .and(header("authorization", format!("Bearer {a1}").as_str()))
+            .respond_with(ResponseTemplate::new(401))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/responses"))
+            .and(header("authorization", format!("Bearer {a2}").as_str()))
+            .respond_with(sse_ok("ok"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+
+        assert_eq!(p.complete("S", "u", "m").await.unwrap(), "ok");
+    }
+
+    #[tokio::test]
+    async fn complete_second_401_is_logged_out() {
+        let server = MockServer::start().await;
+        mock_token(&server, "rt-alt", ok_body(&jwt("a"), Some("rt-neu"), 3600), 1).await;
+        mock_token(&server, "rt-neu", ok_body(&jwt("b"), Some("rt-neu2"), 3600), 1).await;
+        Mock::given(method("POST")).and(path("/responses")).respond_with(ResponseTemplate::new(401)).expect(2).mount(&server).await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+
+        assert!(matches!(p.complete("S", "u", "m").await, Err(AppError::AboLoggedOut(_))));
+    }
+
+    #[tokio::test]
+    async fn complete_http_error_and_failed_stream_are_llm_errors() {
+        let server = MockServer::start().await;
+        mock_token(&server, "rt-alt", ok_body(&jwt("a"), Some("rt-neu"), 3600), 1).await;
+        Mock::given(method("POST")).and(path("/responses")).respond_with(ResponseTemplate::new(500).set_body_string("boom")).mount(&server).await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+        assert!(matches!(p.complete("S", "u", "m").await, Err(AppError::Llm(m)) if m.contains("500")));
+    }
+
+    #[tokio::test]
+    async fn list_models_filters_and_sorts() {
+        let server = MockServer::start().await;
+        let access = jwt("acc-1");
+        mock_token(&server, "rt-alt", ok_body(&access, Some("rt-neu"), 3600), 1).await;
+        Mock::given(method("GET"))
+            .and(path("/models"))
+            .and(query_param("client_version", "9.0.0"))
+            .and(header("chatgpt-account-id", "acc-1"))
+            .and(header("originator", "codex_cli_rs"))
+            .and(header("authorization", format!("Bearer {access}").as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"models":[
+                {"slug":"b","visibility":"list","priority":2},
+                {"slug":"x","visibility":"hide","priority":0},
+                {"slug":"z","visibility":"list"},
+                {"slug":"a","visibility":"list","priority":1}
+            ]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+
+        assert_eq!(p.list_models().await.unwrap(), vec!["a", "b", "z"]);
     }
 }

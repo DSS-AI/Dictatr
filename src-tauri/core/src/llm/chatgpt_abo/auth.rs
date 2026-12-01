@@ -18,9 +18,9 @@ pub struct TokenSet {
 /// Gesamt-Timeout der Erneuerung; ein Timeout ist vorübergehend (`AppError::Llm`).
 /// In Tests verkürzt, damit der Timeout-Test nicht 30 s dauert.
 #[cfg(not(test))]
-pub(super) const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(test)]
-pub(super) const REFRESH_TIMEOUT: Duration = Duration::from_secs(1);
+pub(super) const AUTH_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Fallback, falls die Antwort kein `expires_in` trägt.
 const DEFAULT_EXPIRES_IN_SECS: u64 = 3600;
@@ -64,7 +64,7 @@ pub async fn refresh(client: &reqwest::Client, ep: &Endpoints, refresh_token: &s
     let resp = client
         .post(format!("{}/oauth/token", ep.auth_base))
         .json(&body)
-        .timeout(REFRESH_TIMEOUT)
+        .timeout(AUTH_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Llm(format!("Token-Erneuerung fehlgeschlagen: {}", e.without_url())))?;
@@ -110,7 +110,7 @@ pub(super) async fn request_user_code(client: &reqwest::Client, ep: &Endpoints) 
     let resp = client
         .post(format!("{}/api/accounts/deviceauth/usercode", ep.auth_base))
         .json(&serde_json::json!({ "client_id": CLIENT_ID }))
-        .timeout(REFRESH_TIMEOUT)
+        .timeout(AUTH_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Llm(format!("Anmeldung konnte nicht gestartet werden: {}", e.without_url())))?;
@@ -151,7 +151,7 @@ pub(super) async fn poll_device(
     let resp = client
         .post(format!("{}/api/accounts/deviceauth/token", ep.auth_base))
         .json(&serde_json::json!({ "device_auth_id": device_auth_id, "user_code": user_code }))
-        .timeout(REFRESH_TIMEOUT)
+        .timeout(AUTH_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Llm(format!("Anmeldung: Abfrage fehlgeschlagen: {}", e.without_url())))?;
@@ -181,7 +181,7 @@ pub(super) async fn exchange_code(
             ("redirect_uri", REDIRECT_URI),
             ("client_id", CLIENT_ID),
         ])
-        .timeout(REFRESH_TIMEOUT)
+        .timeout(AUTH_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Llm(format!("Anmeldung fehlgeschlagen: {}", e.without_url())))?;
