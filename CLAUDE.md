@@ -228,24 +228,6 @@ MSI wurde via `bun run tauri build` auf dem Windows-Host erstellt, auf einem fri
 
 ## Dev-Workflow: Windows als primäre Umgebung
 
-Dictatr wird primär auf einem Windows-Rechner entwickelt (MSVC, `bun run tauri dev` / `build`). Der Linux-Workspace (`/mnt/synology/Coding/DSS-Dictatr` auf dem Debian-Host) dient der Codebase-Analyse, Rust-Core-Tests und Claude-Code-Assistenz — er zieht Code vom Remote, pusht aber selten.
+Dictatr wird auf dem Windows-PC Vertrieb in `C:\Dev\Dictatr` entwickelt (MSVC, `bun run tauri dev` / `build`, Git per `git.exe`; aus WSL erreichbar als `/mnt/c/Dev/Dictatr`). Einzige Quelle neben diesem Klon ist `origin` auf GitHub.
 
-### Auto-Sync vom Remote
-
-Bei jedem Claude-Code-Session-Start im Projekt läuft ein `SessionStart`-Hook, der automatisch `git fetch` + `git pull --ff-only` ausführt.
-
-| Komponente | Ort | Zweck |
-|---|---|---|
-| Hook-Definition | `.claude/settings.local.json` (gitignored, lokal) | Verdrahtet den Hook ins Claude-Code-Runtime |
-| Sync-Skript | `.claude/hooks/git-sync.sh` | Führt die Sync-Logik aus (chmod +x erforderlich) |
-
-**Safety-Verhalten:**
-- Clean Working Tree + Commits ahead → Fast-Forward-Pull + Commit-Log-Output
-- Clean + up-to-date → Meldung „up-to-date"
-- Uncommitted Changes → Skip mit Warnung (kein Auto-Merge)
-- Divergent (non-FF) → Skip mit Fehlermeldung (kein Force)
-- Offline → Skip mit „fetch fehlgeschlagen"
-
-**Wenn der Hook nicht greift:** Settings-Watcher liest `.claude/settings.local.json` nur beim Session-Start. `claude` neu starten oder einmal `/hooks` öffnen, um die Config neu zu laden.
-
-**Manuell syncen:** `./.claude/hooks/git-sync.sh` direkt aufrufen.
+Der frühere Linux-Workspace `/mnt/synology/Coding/DSS-Dictatr` auf dem NAS ist **veraltet und wird nicht mehr gepflegt** (Stand 01.12.2026). Der dort eingerichtete `SessionStart`-Hook (`.claude/hooks/git-sync.sh`, `git fetch` + `git pull --ff-only`) gehörte zu diesem Workspace; in `C:\Dev\Dictatr` ist er nicht eingerichtet. Wer den NAS-Klon doch wieder nutzt: dort zuerst `master` auf `origin/master` setzen (siehe Branch-Strategie oben), nicht mergen.

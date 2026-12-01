@@ -22,8 +22,9 @@
 ### Zuverlässige Aufnahme + Single-Instance
 
 > Beide Fixes stammen aus `feat/macos-port` (19.06.2026) und waren bisher in keinem
-> Release. Auf macOS im App-Build verifiziert; auf Windows bisher `cargo check` sauber
-> und Core-Tests 36/37 (nur der bekannte flaky `transcribes_against_mock_server` rot).
+> Release. Auf macOS im App-Build verifiziert; auf Windows `cargo check` sauber. Beim Übernehmen
+> standen die Core-Tests bei 36/37; mit dem reparierten `transcribes_against_mock_server` (siehe oben)
+> ist die Suite in v0.1.11 vollständig grün (81 von 82, 1 ignored).
 
 - **🐛 Aufnahme lieferte gelegentlich 0 Samples (kein Text, keine Fehlermeldung).** Trat auf, nachdem ein Audiogerät gewechselt oder in den Ruhezustand versetzt wurde oder der Mikrofon-Test einen Stream offen gelassen hatte. Ursache: `AudioCapture::start` war bei vorhandenem Stream ein No-op (`if self.stream.is_some() { return Ok(()) }`) und nahm so über einen still abgestorbenen Stream auf; Mic-Test und Aufnahme teilen sich denselben Controller.
   - **Fix:** `start()` verwirft jeden alten Stream und baut pro Aufnahme einen frischen auf. Der Ringbuffer wird beim Start geleert, damit keine Alt-Samples (z. B. vom Mic-Test) in die Aufnahme rutschen.
