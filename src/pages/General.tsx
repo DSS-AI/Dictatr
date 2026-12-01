@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AppConfig } from "../types";
 import InfoTip from "../components/InfoTip";
-import HotkeyRecorder from "../components/HotkeyRecorder";
 import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 import { checkForUpdate, installUpdate, type DownloadProgress } from "../lib/updater";
 import type { Update } from "@tauri-apps/plugin-updater";
@@ -65,8 +64,8 @@ export default function General() {
         <SaveStatus state={saveStatus.state} />
       </div>
       <p className="page-intro">
-        Verhalten der App selbst: Autostart, Signaltöne, Aufnahme-Overlay, Hilfetexte,
-        den Hotkey für den Prompt-Manager und Updates. Die Spracherkennung richten Sie
+        Verhalten der App selbst: Autostart, Signaltöne, Aufnahme-Overlay, Hilfetexte
+        und Updates. Die Spracherkennung richten Sie
         unter <Link className="text-link" to="/spracherkennung">Spracherkennung</Link> ein.
       </p>
 
@@ -89,24 +88,6 @@ export default function General() {
           onChange={e => save({ history_limit: parseInt(e.target.value) || 100 })} /></label>
       </section>
 
-      <section className="card">
-        <h2 className="card-title">Prompt-Manager</h2>
-        <p className="card-text">
-          Öffnet per Hotkey ein Fenster mit Ihren{" "}
-          <Link className="text-link" to="/prompt-manager">Textblöcken</Link>; ein Klick fügt den Text ein.
-        </p>
-        <label>Hotkey zum Öffnen<InfoTip enabled={showTips} text="Globaler Hotkey, der das Prompt-Manager-Fenster öffnet: Kategorie wählen, Textblock anklicken, der Text wird ins aktive Fenster eingefügt und liegt in der Zwischenablage. Leer lassen = ausgeschaltet." />
-          <HotkeyRecorder
-            value={cfg.general.prompt_manager_hotkey ?? ""}
-            onChange={v => save({ prompt_manager_hotkey: v })}
-          />
-        </label>
-        {cfg.general.prompt_manager_hotkey && (
-          <button onClick={() => save({ prompt_manager_hotkey: "" })}>
-            Hotkey entfernen
-          </button>
-        )}
-      </section>
 
       <section className="card">
         <h2 className="card-title">Updates</h2>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AppConfig, TextBlock } from "../types";
 import InfoTip from "../components/InfoTip";
+import HotkeyRecorder from "../components/HotkeyRecorder";
 import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 
 export default function TextBlocks() {
@@ -49,9 +49,23 @@ export default function TextBlocks() {
       </div>
       <p className="page-intro">
         Textblöcke für wiederkehrende Texte und Prompts, nach frei wählbaren Kategorien geordnet. Sie
-        rufen sie per Hotkey im Prompt-Manager-Fenster ab und fügen sie mit einem Klick ins aktive Fenster ein. Den
-        Hotkey dafür legen Sie unter <Link className="text-link" to="/allgemein">Allgemein</Link> fest.
+        rufen sie per Hotkey im Prompt-Manager-Fenster ab und fügen sie mit einem Klick ins aktive Fenster ein.
       </p>
+      <section className="card">
+        <h2 className="card-title">Hotkey</h2>
+        <label>Hotkey zum Öffnen<InfoTip enabled={showTips} text="Globaler Hotkey, der das Prompt-Manager-Fenster öffnet: Kategorie wählen, Textblock anklicken, der Text wird ins aktive Fenster eingefügt und liegt in der Zwischenablage. Leer lassen = ausgeschaltet." />
+          <HotkeyRecorder
+            value={cfg.general.prompt_manager_hotkey ?? ""}
+            onChange={v => save({ ...cfg, general: { ...cfg.general, prompt_manager_hotkey: v } })}
+          />
+        </label>
+        {cfg.general.prompt_manager_hotkey && (
+          <button onClick={() => save({ ...cfg, general: { ...cfg.general, prompt_manager_hotkey: "" } })}>
+            Hotkey entfernen
+          </button>
+        )}
+      </section>
+
       <div className="page-actions">
         <button onClick={add}>Textblock hinzufügen</button>
       </div>
