@@ -39,7 +39,7 @@ export default function App() {
           <div className="nav-group-title">Diktieren</div>
           <NavLink to="/profile">Profile</NavLink>
           <NavLink to="/woerterbuch">Wörterbuch</NavLink>
-          <NavLink to="/textbloecke">Textblöcke</NavLink>
+          <NavLink to="/prompt-manager">Prompt-Manager</NavLink>
           <div className="nav-group-title">Dienste</div>
           <NavLink to="/spracherkennung">Spracherkennung</NavLink>
           <NavLink to="/ki-anbieter">KI-Anbieter</NavLink>
@@ -56,7 +56,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/profile" replace />} />
             <Route path="/profile" element={<Profiles />} />
             <Route path="/woerterbuch" element={<Vocabulary />} />
-            <Route path="/textbloecke" element={<TextBlocks />} />
+            <Route path="/prompt-manager" element={<TextBlocks />} />
             <Route path="/spracherkennung" element={<SpeechRecognition />} />
             <Route path="/ki-anbieter" element={<Providers />} />
             <Route path="/mikrofon" element={<Audio />} />
@@ -66,6 +66,7 @@ export default function App() {
             <Route path="/profiles" element={<Navigate to="/profile" replace />} />
             <Route path="/providers" element={<Navigate to="/ki-anbieter" replace />} />
             <Route path="/vocabulary" element={<Navigate to="/woerterbuch" replace />} />
+            <Route path="/textbloecke" element={<Navigate to="/prompt-manager" replace />} />
             <Route path="/audio" element={<Navigate to="/mikrofon" replace />} />
             <Route path="/models" element={<Navigate to="/spracherkennung" replace />} />
             <Route path="/general" element={<Navigate to="/allgemein" replace />} />

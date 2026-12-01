@@ -44,12 +44,12 @@ export default function TextBlocks() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Textblöcke</h1>
+        <h1>Prompt-Manager</h1>
         <SaveStatus state={saveStatus.state} />
       </div>
       <p className="page-intro">
-        Wiederkehrende Texte und Prompts, nach frei wählbaren Kategorien geordnet. Sie rufen sie
-        über den Prompt-Manager ab und fügen sie mit einem Klick ins aktive Fenster ein. Den
+        Textblöcke für wiederkehrende Texte und Prompts, nach frei wählbaren Kategorien geordnet. Sie
+        rufen sie per Hotkey im Prompt-Manager-Fenster ab und fügen sie mit einem Klick ins aktive Fenster ein. Den
         Hotkey dafür legen Sie unter <Link className="text-link" to="/allgemein">Allgemein</Link> fest.
       </p>
       <div className="page-actions">

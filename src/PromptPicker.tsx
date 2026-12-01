@@ -5,7 +5,7 @@ import type { TextBlock } from "./types";
 /// Quick-pick popup opened by the Prompt-Manager hotkey. Lists the user's text
 /// blocks grouped into category tabs; clicking one pastes it into the
 /// previously-focused app (and leaves it on the clipboard). Management
-/// (create/edit/delete) lives in the main window's "Textblöcke" tab.
+/// (create/edit/delete) lives in the main window's "Prompt-Manager" page.
 export default function PromptPicker() {
   const [blocks, setBlocks] = useState<TextBlock[]>([]);
   const [activeCat, setActiveCat] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export default function PromptPicker() {
       {categories.length === 0 ? (
         <div className="picker-empty">
           Noch keine Textblöcke angelegt.<br />
-          Legen Sie sie im Hauptfenster unter <b>Textblöcke</b> an.
+          Legen Sie sie im Hauptfenster unter <b>Prompt-Manager</b> an.
         </div>
       ) : (
         <>

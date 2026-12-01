@@ -93,7 +93,7 @@ export default function General() {
         <h2 className="card-title">Prompt-Manager</h2>
         <p className="card-text">
           Öffnet per Hotkey ein Fenster mit Ihren{" "}
-          <Link className="text-link" to="/textbloecke">Textblöcken</Link>; ein Klick fügt den Text ein.
+          <Link className="text-link" to="/prompt-manager">Textblöcken</Link>; ein Klick fügt den Text ein.
         </p>
         <label>Hotkey zum Öffnen<InfoTip enabled={showTips} text="Globaler Hotkey, der das Prompt-Manager-Fenster öffnet: Kategorie wählen, Textblock anklicken, der Text wird ins aktive Fenster eingefügt und liegt in der Zwischenablage. Leer lassen = ausgeschaltet." />
           <HotkeyRecorder
