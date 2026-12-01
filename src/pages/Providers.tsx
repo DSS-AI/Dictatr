@@ -21,7 +21,7 @@ function AboSection({ id, ts, onTest, onModels }: {
   id: string;
   ts: TestState;
   onTest: () => void;
-  onModels: (models: string[]) => void;
+  onModels: (id: string, models: string[]) => void;
 }) {
   const [status, setStatus] = useState<AboStatus | null>(null);
   const [login, setLogin] = useState<DeviceStart | null>(null);
@@ -39,9 +39,10 @@ function AboSection({ id, ts, onTest, onModels }: {
   const startLogin = async () => {
     stopPolling();
     setError(null);
+    const me = ++run.current;
     try {
       const d = await ipc.aboStartLogin(id);
-      const me = ++run.current;
+      if (me !== run.current) return;
       const deadline = Date.now() + LOGIN_LIMIT_MS;
       const delay = Math.max(1, d.interval_secs) * 1000;
       setLogin(d);
@@ -60,7 +61,7 @@ function AboSection({ id, ts, onTest, onModels }: {
       };
       timer.current = setTimeout(tick, delay);
     } catch (e) {
-      setError(String(e));
+      if (me === run.current) setError(String(e));
     }
   };
 
@@ -73,7 +74,7 @@ function AboSection({ id, ts, onTest, onModels }: {
   const updateModels = async () => {
     setModelsBusy(true);
     setModelsError(null);
-    try { onModels(await ipc.aboListModels(id)); }
+    try { onModels(id, await ipc.aboListModels(id)); }
     catch (e) { setModelsError(String(e)); }
     finally { setModelsBusy(false); }
   };
@@ -119,12 +120,22 @@ export default function Providers() {
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [testState, setTestState] = useState<Record<string, TestState>>({});
 
+  const cfgRef = useRef<AppConfig | null>(null);
+  cfgRef.current = cfg;
+
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
 
   if (!cfg) return <div>Lade…</div>;
   const showTips = cfg.general.show_tooltips !== false;
 
-  const save = (next: AppConfig) => { setCfg(next); ipc.saveConfig(next); };
+  const save = (next: AppConfig) => { cfgRef.current = next; setCfg(next); ipc.saveConfig(next); };
+
+  // Nach async-Abruf: Patch per ID auf den neuesten Stand anwenden, gelöschter Anbieter -> nichts speichern.
+  const setModels = (id: string, models: string[]) => {
+    const c = cfgRef.current;
+    if (!c || !c.providers.some(p => p.id === id)) return;
+    save({ ...c, providers: c.providers.map(p => p.id === id ? { ...p, models } : p) });
+  };
 
   const add = () => {
     const preset = PROVIDER_PRESETS.open_router!;
@@ -209,7 +220,7 @@ export default function Providers() {
             </label>
             {p.type === "chatgpt_abo" ? (
               <AboSection id={p.id} ts={ts} onTest={() => testKey(p.id)}
-                onModels={models => update(i, { models })} />
+                onModels={setModels} />
             ) : (
               <>
                 <label>Base-URL<InfoTip enabled={showTips} text="Root-URL der API, ohne Pfad. Dictatr hängt /v1/chat/completions und /v1/audio/transcriptions selbst an. Beispiel: https://openrouter.ai/api oder http://localhost:11434 für Ollama." />
