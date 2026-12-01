@@ -200,6 +200,7 @@ fn main() {
                 if let Ok(key) = secrets::get_api_key(p.id) {
                     use dictatr_core::config::provider::ProviderType;
                     let prov: Arc<dyn LlmProvider> = match p.r#type {
+                        ProviderType::ChatgptAbo => continue, // Task 6
                         ProviderType::Anthropic => Arc::new(AnthropicProvider::new(key.clone())),
                         ProviderType::OpenRouter | ProviderType::Openai
                         | ProviderType::OpenaiCompatible | ProviderType::Ollama =>

@@ -10,6 +10,8 @@ pub enum AppError {
     Transcription(String),
     #[error("llm error: {0}")]
     Llm(String),
+    #[error("ChatGPT-Abo abgemeldet: {0}")]
+    AboLoggedOut(String),
     #[error("injection error: {0}")]
     Inject(String),
     #[error("keyring error: {0}")]

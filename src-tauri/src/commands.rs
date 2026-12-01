@@ -190,6 +190,7 @@ pub async fn test_llm_provider(provider_id: Uuid) -> std::result::Result<String,
     };
 
     let provider: Arc<dyn LlmProvider> = match p.r#type {
+        ProviderType::ChatgptAbo => return Err("ChatGPT-Abo wird noch nicht unterstützt".to_string()), // Task 6
         ProviderType::Anthropic => Arc::new(AnthropicProvider::new(key)),
         ProviderType::OpenRouter | ProviderType::Openai
         | ProviderType::OpenaiCompatible | ProviderType::Ollama =>

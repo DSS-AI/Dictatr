@@ -1,5 +1,6 @@
 pub mod openai_compat;
 pub mod anthropic;
+pub mod chatgpt_abo;
 pub mod prompt;
 
 use crate::error::Result;
