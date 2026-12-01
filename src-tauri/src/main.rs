@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod abo;
 mod commands;
 mod models;
 mod overlay;
@@ -113,6 +114,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
             // Keep the main window alive when the user closes it — hide instead
             // of destroy, so the tray icon can always reopen it.
@@ -194,13 +196,23 @@ fn main() {
                 }
             };
 
+            // Single source of ChatGPT-Abo providers (one instance per id, shared
+            // by the orchestrator and every IPC command — see abo.rs).
+            let abo_registry: abo::AboRegistry = Arc::new(Mutex::new(HashMap::new()));
+            app.manage(abo_registry.clone());
+
             let mut providers: HashMap<Uuid, Arc<dyn LlmProvider>> = HashMap::new();
             let mut provider_keys: HashMap<Uuid, (dictatr_core::config::provider::LlmProviderConfig, String)> = HashMap::new();
             for p in &cfg.providers {
+                use dictatr_core::config::provider::ProviderType;
+                if p.r#type == ProviderType::ChatgptAbo {
+                    // Login lives in the keyring entry of the provider itself, no API key.
+                    providers.insert(p.id, abo::abo_provider(&abo_registry, p.id));
+                    continue;
+                }
                 if let Ok(key) = secrets::get_api_key(p.id) {
-                    use dictatr_core::config::provider::ProviderType;
                     let prov: Arc<dyn LlmProvider> = match p.r#type {
-                        ProviderType::ChatgptAbo => continue, // Task 6
+                        ProviderType::ChatgptAbo => unreachable!("handled above"),
                         ProviderType::Anthropic => Arc::new(AnthropicProvider::new(key.clone())),
                         ProviderType::OpenRouter | ProviderType::Openai
                         | ProviderType::OpenaiCompatible | ProviderType::Ollama =>
@@ -310,7 +322,7 @@ fn main() {
                 sounds_enabled: cfg.general.sounds,
                 state_observer: Some(state_observer),
                 on_prompt_manager: Some(on_prompt_manager),
-                on_abo_logged_out: None,
+                on_abo_logged_out: Some(abo::logged_out_notifier(app.handle().clone())),
             };
             tauri::async_runtime::spawn(async move { orch.run_loop(rx).await; });
 
@@ -334,6 +346,11 @@ fn main() {
             commands::save_vocabulary,
             commands::paste_text_block,
             commands::hide_prompt_window,
+            abo::abo_start_login,
+            abo::abo_poll_login,
+            abo::abo_status,
+            abo::abo_logout,
+            abo::abo_list_models,
             models::get_models_dir,
             models::list_models,
             models::start_model_download,

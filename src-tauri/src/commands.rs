@@ -176,10 +176,31 @@ pub async fn test_remote_whisper(
 }
 
 #[tauri::command]
-pub async fn test_llm_provider(provider_id: Uuid) -> std::result::Result<String, String> {
+pub async fn test_llm_provider(
+    abo_registry: State<'_, crate::abo::AboRegistry>,
+    provider_id: Uuid,
+) -> std::result::Result<String, String> {
     let cfg = config::load().map_err(|e| e.to_string())?;
     let p = cfg.providers.iter().find(|p| p.id == provider_id)
         .ok_or_else(|| "Provider nicht in Konfiguration gefunden".to_string())?;
+
+    // ChatGPT-Abo: no API key, login lives in the shared registry instance.
+    if p.r#type == ProviderType::ChatgptAbo {
+        let model = if !p.default_model.trim().is_empty() {
+            p.default_model.clone()
+        } else if let Some(m) = p.models.first() {
+            m.clone()
+        } else {
+            return Err("Kein Modell gewählt – bitte „Modelle aktualisieren“".to_string());
+        };
+        let provider = crate::abo::abo_provider(&abo_registry, provider_id);
+        let reply = provider
+            .complete("You are a healthcheck. Reply with a single word: ok", "ping", &model)
+            .await
+            .map_err(|e| e.to_string())?;
+        return Ok(reply.trim().chars().take(200).collect());
+    }
+
     let key = secrets::get_api_key(provider_id)
         .map_err(|e| format!("Kein API-Key gespeichert ({e})"))?;
 
@@ -190,7 +211,7 @@ pub async fn test_llm_provider(provider_id: Uuid) -> std::result::Result<String,
     };
 
     let provider: Arc<dyn LlmProvider> = match p.r#type {
-        ProviderType::ChatgptAbo => return Err("ChatGPT-Abo wird noch nicht unterstützt".to_string()), // Task 6
+        ProviderType::ChatgptAbo => unreachable!("handled above"),
         ProviderType::Anthropic => Arc::new(AnthropicProvider::new(key)),
         ProviderType::OpenRouter | ProviderType::Openai
         | ProviderType::OpenaiCompatible | ProviderType::Ollama =>
