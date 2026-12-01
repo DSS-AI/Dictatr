@@ -183,7 +183,7 @@ MSI wurde via `bun run tauri build` auf dem Windows-Host erstellt, auf einem fri
 - TCC-Permission-Fix: `tools/macos-resign.sh` re-signiert ad-hoc ohne Hardened Runtime (sonst schluckt macOS 26 den Mic-Dialog stumm)
 - **Offen:** Developer-ID-Signatur + Notarization, Kontext-aware Prompts, Command-Mode
 
-### ChatGPT-Abo und Design V3.1 (Branch `feat/design-v3`, 01.12.2026, noch nicht released)
+### ChatGPT-Abo und Design V3.1 (released als v0.1.11, 01.12.2026)
 
 - **ChatGPT-Abo als Nachbearbeitungs-Anbieter** (Typ `chatgpt_abo`): Anmeldung per Gerätecode, Token im Keyring, Modellliste und Nachbearbeitung per SSE. Abnahme am echten Abo bestanden; offen sind der Abmelde-Test (Benachrichtigung genau einmal) und ein Test von `reasoning: {effort: "low"}` als Beschleunigung (vor dem Merge ungemessen wieder entfernt).
 - **Design V3.1** (DSS-Design-System, Single Source im Vault `DSS-CI/design-system.md`, keine Projektkopie): reines CSS in `src/index.css`, Geist lokal über `@fontsource-variable`.

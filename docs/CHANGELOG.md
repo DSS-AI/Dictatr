@@ -1,9 +1,10 @@
 # Dictatr — Änderungs-Log
 
-## Unreleased — ChatGPT-Abo, Design V3.1, neue Menüführung
+## v0.1.11 — 2026-12-01 — ChatGPT-Abo, Design V3.1, neue Menüführung, zuverlässige Aufnahme
 
-> Branch `feat/design-v3` (enthält die ChatGPT-Abo-Arbeit aus `feat/chatgpt-abo`). Abnahmetest am 01.12.2026
-> mit dem echten ChatGPT-Abo. Offen: Test der Abmeldung (Benachrichtigung genau einmal).
+> Enthält die Branches `feat/chatgpt-abo` und `feat/design-v3` sowie die beiden Fixes aus `feat/macos-port`
+> (Abschnitt „Zuverlässige Aufnahme + Single-Instance" unten). Abnahmetest am 01.12.2026 mit dem echten
+> ChatGPT-Abo. Offen: Test der Abmeldung (Benachrichtigung genau einmal).
 
 - **ChatGPT-Abo als Nachbearbeitungs-Anbieter.** Neuer Anbietertyp „ChatGPT (Abo)" (`chatgpt_abo`, Modul `llm/chatgpt_abo/`, Tauri-Befehle in `src-tauri/src/abo.rs`): Anmeldung mit dem ChatGPT-Konto per Gerätecode statt API-Key, Token-Erneuerung mit Timeout, Tokens im OS-Keyring. Nachbearbeitung und Modellliste laufen über die Abo-Schnittstelle (SSE-Stream; abgeschnittene Antworten gelten als Fehler). Wird das Abo abgemeldet, meldet der Orchestrator den Fehlerfall `AboLoggedOut` und zeigt eine Windows-Benachrichtigung.
   - **Abnahme 01.12.2026:** Anmeldung per Gerätecode funktioniert („Angemeldet als …"), „Modelle aktualisieren" lieferte 10 Modelle (gpt-5.6-luna bis gpt-6.2-sol, keine internen), die Nachbearbeitung per SSE setzt Satzzeichen korrekt.
@@ -18,7 +19,7 @@
   - Ohne Modell überspringt der Orchestrator die Nachbearbeitung ohne Meldung (nur Chat-Audio fällt auf das Standardmodell des Anbieters zurück). Die Oberfläche weist jetzt auf „Ohne Modell keine Nachbearbeitung." hin; ein Fallback im Core bleibt eine mögliche spätere Aufgabe.
 - **Test repariert.** `transcribes_against_mock_server` war nicht flaky, sondern veraltet: der Mock lauschte auf `/api/dictate`, die App ruft `/v1/audio/transcriptions` auf. Die Core-Suite ist jetzt vollständig grün (81 von 82, 1 ignored).
 
-## v0.1.11 — 2026-12-01 — Zuverlässige Aufnahme + Single-Instance
+### Zuverlässige Aufnahme + Single-Instance
 
 > Beide Fixes stammen aus `feat/macos-port` (19.06.2026) und waren bisher in keinem
 > Release. Auf macOS im App-Build verifiziert; auf Windows bisher `cargo check` sauber
