@@ -126,11 +126,16 @@ export default function Profiles() {
                     <label>Modell<InfoTip enabled={showTips} text="Modell aus Ihrem ChatGPT-Abo. Die Liste wird unter „LLM-Provider“ mit „Modelle aktualisieren“ geladen." />
                       <select value={cur}
                         onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })}>
-                        <option value="">— Standard des Providers —</option>
+                        <option value="">— bitte wählen —</option>
                         {cur && !models.includes(cur) && <option value={cur}>{cur} (nicht mehr gelistet)</option>}
                         {models.map(m => <option key={m} value={m}>{m}</option>)}
                       </select>
                     </label>
+                    {!cur && (
+                      <small style={{ color: "#888", display: "block", marginTop: -6, marginBottom: 10 }}>
+                        Ohne Modell keine Nachbearbeitung.
+                      </small>
+                    )}
                     {models.length === 0 && (
                       <small style={{ color: "#888", display: "block", marginTop: -6, marginBottom: 10 }}>
                         Bitte unter LLM-Provider „Modelle aktualisieren“.

@@ -20,7 +20,7 @@ const LOGIN_LIMIT_MS = 15 * 60 * 1000;
 function AboSection({ id, ts, onTest, onModels }: {
   id: string;
   ts: TestState;
-  onTest: () => void;
+  onTest: () => Promise<void>;
   onModels: (id: string, models: string[]) => void;
 }) {
   const [status, setStatus] = useState<AboStatus | null>(null);
@@ -32,9 +32,12 @@ function AboSection({ id, ts, onTest, onModels }: {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const stopPolling = () => { run.current++; clearTimeout(timer.current); setLogin(null); };
-  const refresh = () => ipc.aboStatus(id).then(setStatus).catch(() => setStatus({ logged_in: false, email: null }));
+  const mounted = useRef(true);
+  const refresh = () => ipc.aboStatus(id)
+    .then(st => { if (mounted.current) setStatus(st); })
+    .catch(() => { if (mounted.current) setStatus({ logged_in: false, email: null }); });
 
-  useEffect(() => { refresh(); return () => { run.current++; clearTimeout(timer.current); }; }, [id]);
+  useEffect(() => { mounted.current = true; refresh(); return () => { mounted.current = false; run.current++; clearTimeout(timer.current); }; }, [id]);
 
   const startLogin = async () => {
     stopPolling();
@@ -51,8 +54,12 @@ function AboSection({ id, ts, onTest, onModels }: {
         if (Date.now() > deadline) { setLogin(null); setError("Anmeldung abgelaufen. Bitte erneut anmelden."); return; }
         try {
           const r = await ipc.aboPollLogin(id, d.device_auth_id, d.user_code);
+          if (r.state === "done") {
+            refresh();
+            if (me === run.current) { setLogin(null); setError(null); }
+            return;
+          }
           if (me !== run.current) return;
-          if (r.state === "done") { setLogin(null); setError(null); refresh(); return; }
         } catch (e) {
           if (me !== run.current) return;
           setError(String(e));
@@ -101,7 +108,7 @@ function AboSection({ id, ts, onTest, onModels }: {
         <button onClick={updateModels} disabled={modelsBusy}>
           {modelsBusy ? "Lade…" : "Modelle aktualisieren"}
         </button>
-        <button onClick={onTest} disabled={ts.status === "running"}>
+        <button onClick={async () => { await onTest(); refresh(); }} disabled={ts.status === "running"}>
           {ts.status === "running" ? "Teste…" : "Verbindung testen"}
         </button>
       </div>
@@ -154,8 +161,11 @@ export default function Providers() {
     save({ ...cfg, providers });
   };
 
+  const aboCleanup = (id: string) => { ipc.aboLogout(id).catch(console.error); };
+
   const changeType = (i: number, t: ProviderType) => {
     const current = cfg.providers[i];
+    if (current.type === "chatgpt_abo" && t !== "chatgpt_abo") aboCleanup(current.id);
     const preset = PROVIDER_PRESETS[t];
     const currentPreset = PROVIDER_PRESETS[current.type];
     const patch: Partial<LlmProviderConfig> = { type: t };
@@ -169,11 +179,14 @@ export default function Providers() {
         patch.default_model = preset.default_model;
       }
     }
+    if (t === "chatgpt_abo") { patch.base_url = ""; patch.default_model = ""; }
     update(i, patch);
   };
 
-  const remove = (i: number) =>
+  const remove = (i: number) => {
+    if (cfg.providers[i].type === "chatgpt_abo") aboCleanup(cfg.providers[i].id);
     save({ ...cfg, providers: cfg.providers.filter((_, idx) => idx !== i) });
+  };
 
   const saveApiKey = async (id: string) => {
     const k = apiKeyInputs[id];
