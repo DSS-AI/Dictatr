@@ -204,7 +204,7 @@ impl ChatgptAboProvider {
                 .timeout(API_TIMEOUT)
                 .send()
                 .await
-                .map_err(|e| AppError::Llm(e.to_string()))?;
+                .map_err(|e| AppError::Llm(e.without_url().to_string()))?;
             let status = resp.status();
             if status == reqwest::StatusCode::UNAUTHORIZED {
                 if attempt == 0 {
@@ -213,7 +213,7 @@ impl ChatgptAboProvider {
                 }
                 return Err(AppError::AboLoggedOut("vom Dienst abgelehnt (401)".into()));
             }
-            let body = resp.text().await.map_err(|e| AppError::Llm(e.to_string()))?;
+            let body = resp.text().await.map_err(|e| AppError::Llm(e.without_url().to_string()))?;
             if !status.is_success() {
                 let short: String = body.chars().take(300).collect();
                 return Err(AppError::Llm(format!("{status}: {short}")));
@@ -657,7 +657,6 @@ mod tests {
 
     // --- Modellaufruf und Modellliste ---
 
-    use crate::llm::LlmProvider;
     use wiremock::matchers::{body_partial_json, header, query_param};
 
     fn sse_ok(text: &str) -> ResponseTemplate {
@@ -738,12 +737,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn complete_http_error_and_failed_stream_are_llm_errors() {
+    async fn complete_http_500_is_llm_error() {
         let server = MockServer::start().await;
         mock_token(&server, "rt-alt", ok_body(&jwt("a"), Some("rt-neu"), 3600), 1).await;
         Mock::given(method("POST")).and(path("/responses")).respond_with(ResponseTemplate::new(500).set_body_string("boom")).mount(&server).await;
         let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
         assert!(matches!(p.complete("S", "u", "m").await, Err(AppError::Llm(m)) if m.contains("500")));
+    }
+
+    #[tokio::test]
+    async fn complete_failed_stream_with_200_is_llm_error() {
+        let server = MockServer::start().await;
+        mock_token(&server, "rt-alt", ok_body(&jwt("a"), Some("rt-neu"), 3600), 1).await;
+        let body = format!(
+            "data: {}\n\n",
+            serde_json::json!({"type":"response.failed","response":{"error":{"message":"Limit erreicht"}}})
+        );
+        Mock::given(method("POST"))
+            .and(path("/responses"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
+            .mount(&server)
+            .await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+        assert!(matches!(p.complete("S", "u", "m").await, Err(AppError::Llm(m)) if m.contains("Limit erreicht")));
     }
 
     #[tokio::test]
