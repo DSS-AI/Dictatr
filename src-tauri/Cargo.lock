@@ -1053,7 +1053,7 @@ dependencies = [
 
 [[package]]
 name = "dictatr"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "dictatr-core",
  "directories",

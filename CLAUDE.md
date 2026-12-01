@@ -131,7 +131,7 @@ Profile binden Hotkey + Backend + Sprache + Post-Processing-Einstellungen zusamm
 | `%APPDATA%\dss\Dictatr\data\models\ggml-*.bin` | Lokales Whisper-Modell (~140 MB, separat runterladen) |
 | Windows Credential Manager | API-Keys (Service „Dictatr") |
 
-macOS-Äquivalent: `~/Library/Application Support/Dictatr/`.
+macOS-Äquivalent: `~/Library/Application Support/de.dss.Dictatr/`.
 
 ---
 

@@ -1,5 +1,17 @@
 # Dictatr — Änderungs-Log
 
+## v0.1.11 — 2026-12-01 — Zuverlässige Aufnahme + Single-Instance
+
+> Beide Fixes stammen aus `feat/macos-port` (19.06.2026) und waren bisher in keinem
+> Release. Auf macOS im App-Build verifiziert; auf Windows bisher `cargo check` sauber
+> und Core-Tests 36/37 (nur der bekannte flaky `transcribes_against_mock_server` rot).
+
+- **🐛 Aufnahme lieferte gelegentlich 0 Samples (kein Text, keine Fehlermeldung).** Trat auf, nachdem ein Audiogerät gewechselt oder in den Ruhezustand versetzt wurde oder der Mikrofon-Test einen Stream offen gelassen hatte. Ursache: `AudioCapture::start` war bei vorhandenem Stream ein No-op (`if self.stream.is_some() { return Ok(()) }`) und nahm so über einen still abgestorbenen Stream auf; Mic-Test und Aufnahme teilen sich denselben Controller.
+  - **Fix:** `start()` verwirft jeden alten Stream und baut pro Aufnahme einen frischen auf. Der Ringbuffer wird beim Start geleert, damit keine Alt-Samples (z. B. vom Mic-Test) in die Aufnahme rutschen.
+  - **Geräte-Fallback:** Ist das konfigurierte Mikrofon nicht auffindbar (umbenannt, abgesteckt, von einem virtuellen Audiogerät verdrängt) oder lässt es sich nicht öffnen, nimmt Dictatr automatisch das System-Standardgerät, statt die Aufnahme abzubrechen.
+- **🐛 App startete doppelt** (z. B. verwaister Autostart-Eintrag plus manueller Start). `tauri-plugin-single-instance` ist jetzt als erstes Plugin registriert: Ein zweiter Start holt das vorhandene Fenster nach vorn, statt einen weiteren Prozess hochzufahren.
+- **Doku:** README um die macOS-Berechtigungen beim ersten Start sowie Cloudflare Access, Verbindungstest und Prompt-Manager ergänzt; macOS-Config-Pfad auf `de.dss.Dictatr` korrigiert. Branch-Strategie: `master` ist seit diesem Release der einzige Hauptzweig.
+
 ## v0.1.10 — 2026-06-18 — Prompt-Manager + Hotkey-Robustheit
 
 > End-to-End im laufenden App-Build verifiziert: Prompt-Manager öffnet zuverlässig
