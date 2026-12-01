@@ -68,7 +68,7 @@ export default function Profiles() {
                 <select value={p.llm_transcription.llm_provider_id ?? ""}
                   onChange={e => update(i, { llm_transcription: { ...p.llm_transcription, llm_provider_id: e.target.value || null } })}>
                   <option value="">— wählen —</option>
-                  {cfg.providers.map(pr => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
+                  {cfg.providers.filter(pr => pr.type !== "chatgpt_abo").map(pr => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
                 </select>
               </label>
               <label>Modell (leer = Default des Providers)<InfoTip enabled={showTips} text="Audio-fähiges Modell. Beispiele: google/gemini-2.5-flash, google/gemini-2.5-pro (via OpenRouter), gpt-4o-audio-preview (direkt bei OpenAI). Text-only Modelle (Claude, GPT-4-Text) geben einen Fehler zurück." />
@@ -112,9 +112,33 @@ export default function Profiles() {
                   {cfg.providers.map(pr => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
                 </select>
               </label>
-              <label>Modell<InfoTip enabled={showTips} text="Konkretes Modell des LLM-Anbieters. Bei OpenRouter im Format vendor/model (z. B. anthropic/claude-3.5-sonnet). Leer lassen = Default-Modell des Providers." />
-                <input value={p.post_processing.model ?? ""}
-                onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })} /></label>
+              {(() => {
+                const abo = cfg.providers.find(pr => pr.id === p.post_processing.llm_provider_id && pr.type === "chatgpt_abo");
+                if (!abo) return (
+                  <label>Modell<InfoTip enabled={showTips} text="Konkretes Modell des LLM-Anbieters. Bei OpenRouter im Format vendor/model (z. B. anthropic/claude-3.5-sonnet). Leer lassen = Default-Modell des Providers." />
+                    <input value={p.post_processing.model ?? ""}
+                    onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })} /></label>
+                );
+                const models = abo.models ?? [];
+                const cur = p.post_processing.model ?? "";
+                return (
+                  <>
+                    <label>Modell<InfoTip enabled={showTips} text="Modell aus Ihrem ChatGPT-Abo. Die Liste wird unter „LLM-Provider“ mit „Modelle aktualisieren“ geladen." />
+                      <select value={cur}
+                        onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })}>
+                        <option value="">— Standard des Providers —</option>
+                        {cur && !models.includes(cur) && <option value={cur}>{cur} (nicht mehr gelistet)</option>}
+                        {models.map(m => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </label>
+                    {models.length === 0 && (
+                      <small style={{ color: "#888", display: "block", marginTop: -6, marginBottom: 10 }}>
+                        Bitte unter LLM-Provider „Modelle aktualisieren“.
+                      </small>
+                    )}
+                  </>
+                );
+              })()}
               <label>Eigener System-Prompt (optional)<InfoTip enabled={showTips} text="Überschreibt den Standard-Prompt für Post-Processing. Hier kannst du spezielle Regeln vorgeben (z. B. 'Keine Emojis', 'Förmliche Anrede')." />
                 <textarea value={p.post_processing.system_prompt ?? ""}
                 onChange={e => update(i, { post_processing: { ...p.post_processing, system_prompt: e.target.value || null } })} /></label>

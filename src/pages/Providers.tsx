@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ipc } from "../ipc";
-import type { AppConfig, LlmProviderConfig, ProviderType } from "../types";
+import type { AboStatus, AppConfig, DeviceStart, LlmProviderConfig, ProviderType } from "../types";
 import InfoTip from "../components/InfoTip";
 
 type TestState = { status: "idle" | "running" | "ok" | "error"; message?: string };
@@ -12,7 +12,107 @@ const PROVIDER_PRESETS: Partial<Record<ProviderType, { base_url: string; default
                        model_hint: "Format: vendor/model — z. B. anthropic/claude-3.5-sonnet, openai/gpt-4o, google/gemini-2.5-pro" },
   anthropic:         { base_url: "https://api.anthropic.com",      default_model: "claude-3-5-sonnet-latest" },
   ollama:            { base_url: "http://localhost:11434",         default_model: "llama3.1" },
+  chatgpt_abo:       { base_url: "",                               default_model: "" },
 };
+
+const LOGIN_LIMIT_MS = 15 * 60 * 1000;
+
+function AboSection({ id, ts, onTest, onModels }: {
+  id: string;
+  ts: TestState;
+  onTest: () => void;
+  onModels: (models: string[]) => void;
+}) {
+  const [status, setStatus] = useState<AboStatus | null>(null);
+  const [login, setLogin] = useState<DeviceStart | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [modelsBusy, setModelsBusy] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const run = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const stopPolling = () => { run.current++; clearTimeout(timer.current); setLogin(null); };
+  const refresh = () => ipc.aboStatus(id).then(setStatus).catch(() => setStatus({ logged_in: false, email: null }));
+
+  useEffect(() => { refresh(); return () => { run.current++; clearTimeout(timer.current); }; }, [id]);
+
+  const startLogin = async () => {
+    stopPolling();
+    setError(null);
+    try {
+      const d = await ipc.aboStartLogin(id);
+      const me = ++run.current;
+      const deadline = Date.now() + LOGIN_LIMIT_MS;
+      const delay = Math.max(1, d.interval_secs) * 1000;
+      setLogin(d);
+      const tick = async () => {
+        if (me !== run.current) return;
+        if (Date.now() > deadline) { setLogin(null); setError("Anmeldung abgelaufen. Bitte erneut anmelden."); return; }
+        try {
+          const r = await ipc.aboPollLogin(id, d.device_auth_id, d.user_code);
+          if (me !== run.current) return;
+          if (r.state === "done") { setLogin(null); setError(null); refresh(); return; }
+        } catch (e) {
+          if (me !== run.current) return;
+          setError(String(e));
+        }
+        timer.current = setTimeout(tick, delay);
+      };
+      timer.current = setTimeout(tick, delay);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const logout = async () => {
+    stopPolling();
+    try { await ipc.aboLogout(id); } catch (e) { setError(String(e)); }
+    refresh();
+  };
+
+  const updateModels = async () => {
+    setModelsBusy(true);
+    setModelsError(null);
+    try { onModels(await ipc.aboListModels(id)); }
+    catch (e) { setModelsError(String(e)); }
+    finally { setModelsBusy(false); }
+  };
+
+  return (
+    <>
+      <p>
+        {status?.logged_in ? `Angemeldet als ${status.email ?? "unbekannt"}` : "Nicht angemeldet"}
+      </p>
+      {login && (
+        <div>
+          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 4 }}>{login.user_code}</div>
+          <small style={{ color: "#888", display: "block" }}>
+            Code im Browser eingeben: {login.verification_url}
+          </small>
+        </div>
+      )}
+      {error && <p style={{ color: "#b23" }}>{error}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {login
+          ? <button onClick={stopPolling}>Abbrechen</button>
+          : <button onClick={startLogin}>Anmelden</button>}
+        <button onClick={logout}>Abmelden</button>
+        <button onClick={updateModels} disabled={modelsBusy}>
+          {modelsBusy ? "Lade…" : "Modelle aktualisieren"}
+        </button>
+        <button onClick={onTest} disabled={ts.status === "running"}>
+          {ts.status === "running" ? "Teste…" : "Verbindung testen"}
+        </button>
+      </div>
+      {modelsError && <p style={{ color: "#b23" }}>✗ Fehler: {modelsError}</p>}
+      {status?.logged_in && (
+        <small style={{ color: "#888", display: "block" }}>
+          Nach der ersten Anmeldung Dictatr einmal neu starten, damit Profile das Abo nutzen.
+        </small>
+      )}
+    </>
+  );
+}
 
 export default function Providers() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
@@ -103,25 +203,35 @@ export default function Providers() {
                 <option value="open_router">OpenRouter</option>
                 <option value="anthropic">Anthropic</option>
                 <option value="ollama">Ollama</option>
+                <option value="chatgpt_abo">ChatGPT (Abo)</option>
                 <option value="openai_compatible">OpenAI-kompatibel (Groq, LiteLLM, Custom)</option>
               </select>
             </label>
-            <label>Base-URL<InfoTip enabled={showTips} text="Root-URL der API, ohne Pfad. Dictatr hängt /v1/chat/completions und /v1/audio/transcriptions selbst an. Beispiel: https://openrouter.ai/api oder http://localhost:11434 für Ollama." />
-              <input value={p.base_url} onChange={e => update(i, { base_url: e.target.value })} />
-            </label>
-            <label>Default-Modell<InfoTip enabled={showTips} text="Standard-Modell wenn im Profil kein anderes angegeben ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
-              <input value={p.default_model} onChange={e => update(i, { default_model: e.target.value })} />
-            </label>
-            {preset?.model_hint && <small style={{ color: "#888" }}>{preset.model_hint}</small>}
-            <label>API-Key<InfoTip enabled={showTips} text="Wird im OS-Keyring gespeichert (Windows Credential Manager bzw. macOS Keychain), NICHT in der config.json. Kannst du gefahrlos ins Repo syncen." />
-              <input type="password" value={apiKeyInputs[p.id] ?? ""}
-                onChange={e => setApiKeyInputs({ ...apiKeyInputs, [p.id]: e.target.value })} />
-            </label>
+            {p.type === "chatgpt_abo" ? (
+              <AboSection id={p.id} ts={ts} onTest={() => testKey(p.id)}
+                onModels={models => update(i, { models })} />
+            ) : (
+              <>
+                <label>Base-URL<InfoTip enabled={showTips} text="Root-URL der API, ohne Pfad. Dictatr hängt /v1/chat/completions und /v1/audio/transcriptions selbst an. Beispiel: https://openrouter.ai/api oder http://localhost:11434 für Ollama." />
+                  <input value={p.base_url} onChange={e => update(i, { base_url: e.target.value })} />
+                </label>
+                <label>Default-Modell<InfoTip enabled={showTips} text="Standard-Modell wenn im Profil kein anderes angegeben ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
+                  <input value={p.default_model} onChange={e => update(i, { default_model: e.target.value })} />
+                </label>
+                {preset?.model_hint && <small style={{ color: "#888" }}>{preset.model_hint}</small>}
+                <label>API-Key<InfoTip enabled={showTips} text="Wird im OS-Keyring gespeichert (Windows Credential Manager bzw. macOS Keychain), NICHT in der config.json. Kannst du gefahrlos ins Repo syncen." />
+                  <input type="password" value={apiKeyInputs[p.id] ?? ""}
+                    onChange={e => setApiKeyInputs({ ...apiKeyInputs, [p.id]: e.target.value })} />
+                </label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button onClick={() => saveApiKey(p.id)}>API-Key speichern</button>
+                  <button onClick={() => testKey(p.id)} disabled={ts.status === "running"}>
+                    {ts.status === "running" ? "Teste…" : "API-Key testen"}
+                  </button>
+                </div>
+              </>
+            )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button onClick={() => saveApiKey(p.id)}>API-Key speichern</button>
-              <button onClick={() => testKey(p.id)} disabled={ts.status === "running"}>
-                {ts.status === "running" ? "Teste…" : "API-Key testen"}
-              </button>
               <button className="danger" onClick={() => remove(i)}>Provider löschen</button>
             </div>
             {ts.status === "ok" && (

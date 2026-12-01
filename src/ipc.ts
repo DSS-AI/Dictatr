@@ -1,11 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, HistoryEntry } from "./types";
+import type { AboStatus, AppConfig, DeviceStart, HistoryEntry, LoginPoll } from "./types";
 
 export const ipc = {
   getConfig: () => invoke<AppConfig>("get_config"),
   saveConfig: (cfg: AppConfig) => invoke<void>("save_config", { cfg }),
   setApiKey: (providerId: string, key: string) =>
     invoke<void>("set_api_key", { providerId, key }),
+  aboStartLogin: (providerId: string) => invoke<DeviceStart>("abo_start_login", { providerId }),
+  aboPollLogin: (providerId: string, deviceAuthId: string, userCode: string) =>
+    invoke<LoginPoll>("abo_poll_login", { providerId, deviceAuthId, userCode }),
+  aboStatus: (providerId: string) => invoke<AboStatus>("abo_status", { providerId }),
+  aboLogout: (providerId: string) => invoke<void>("abo_logout", { providerId }),
+  aboListModels: (providerId: string) => invoke<string[]>("abo_list_models", { providerId }),
   listInputDevices: () => invoke<string[]>("list_input_devices"),
   listHistory: (limit: number) => invoke<HistoryEntry[]>("list_history", { limit }),
   deleteHistory: (id: number) => invoke<void>("delete_history", { id }),

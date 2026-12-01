@@ -6,7 +6,7 @@ export interface LlmTranscription {
   llm_provider_id: string | null;
   model: string | null;
 }
-export type ProviderType = "openai" | "openai_compatible" | "open_router" | "anthropic" | "ollama";
+export type ProviderType = "openai" | "openai_compatible" | "open_router" | "anthropic" | "ollama" | "chatgpt_abo";
 
 export interface PostProcessing {
   enabled: boolean;
@@ -34,6 +34,21 @@ export interface LlmProviderConfig {
   type: ProviderType;
   base_url: string;
   default_model: string;
+  models?: string[];
+}
+
+export interface DeviceStart {
+  device_auth_id: string;
+  user_code: string;
+  verification_url: string;
+  interval_secs: number;
+}
+
+export type LoginPoll = { state: "pending" } | { state: "done"; email: string | null };
+
+export interface AboStatus {
+  logged_in: boolean;
+  email: string | null;
 }
 
 export interface General {
