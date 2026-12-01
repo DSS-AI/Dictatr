@@ -3,11 +3,12 @@ import { ipc, type ModelInfo, type DownloadProgress } from "../ipc";
 
 function formatBytes(b: number): string {
   if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`;
-  return `${(b / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1).replace(".", ",")} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
+  return `${(b / 1024 / 1024 / 1024).toFixed(2).replace(".", ",")} GB`;
 }
 
+/// Karte „Lokale Whisper-Modelle“ auf der Seite Spracherkennung.
 export default function Models() {
   const [dir, setDir] = useState<string>("");
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -55,63 +56,66 @@ export default function Models() {
     : 0;
 
   return (
-    <div>
-      <h1>Whisper-Modelle (lokal)</h1>
-      <p style={{ color: "#888" }}>
-        Werden für das lokale Whisper-Backend benötigt. Nach dem Download bitte
-        die App einmal neu starten (Tray → Beenden → App aus dem Startmenü
-        starten), damit das Modell geladen wird.
+    <section className="card">
+      <h2 className="card-title">Lokale Whisper-Modelle</h2>
+      <p className="card-text">
+        Werden für die Spracherkennung „Lokal (whisper.cpp)“ benötigt, die ohne Netz auf diesem
+        Rechner läuft. Nach dem Download die App einmal neu starten (Tray → Beenden → App aus dem
+        Startmenü starten), damit das Modell geladen wird.
       </p>
-      <div style={{ fontFamily: "monospace", fontSize: 12, background: "#f0f0f0", color: "#333", padding: 8, borderRadius: 4, marginBottom: 12 }}>
-        Pfad: {dir || "…"}
-      </div>
+      <div className="path">Pfad: {dir || "…"}</div>
 
       {downloading && (
-        <div style={{ padding: 10, background: "#eef6ff", border: "1px solid #99c", borderRadius: 4, marginBottom: 12 }}>
+        <div className="box">
           <div>Lade <b>{progress!.name}</b> …</div>
-          <div style={{ background: "#ddd", height: 8, borderRadius: 4, overflow: "hidden", marginTop: 6 }}>
-            <div style={{ width: `${pct}%`, height: "100%", background: "#28a", transition: "width 300ms" }} />
+          <div className="progress">
+            <div className="progress-fill" style={{ width: `${pct}%` }} />
           </div>
-          <small>
+          <span className="mono hint" style={{ margin: 0 }}>
             {formatBytes(progress!.downloaded)}
             {progress!.total > 0 ? ` / ${formatBytes(progress!.total)}` : ""}
-            {progress!.total > 0 ? ` (${pct}%)` : ""}
-          </small>
+            {progress!.total > 0 ? ` (${pct} %)` : ""}
+          </span>
         </div>
       )}
       {progress?.error && (
-        <p style={{ color: "#b23" }}>Download-Fehler: {progress.error}</p>
+        <p className="status-fehler">Download-Fehler: {progress.error}</p>
       )}
-      {error && <p style={{ color: "#b23" }}>{error}</p>}
+      {error && <p className="status-fehler">{error}</p>}
 
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ textAlign: "left", borderBottom: "1px solid #555" }}>
-            <th style={{ padding: 6 }}>Modell</th>
-            <th style={{ padding: 6 }}>Größe</th>
-            <th style={{ padding: 6 }}>Status</th>
-            <th style={{ padding: 6 }}>Aktion</th>
-          </tr>
-        </thead>
-        <tbody>
-          {models.map(m => (
-            <tr key={m.name} style={{ borderBottom: "1px solid #333" }}>
-              <td style={{ padding: 6 }}>{m.name}</td>
-              <td style={{ padding: 6 }}>~{m.size_mb} MB</td>
-              <td style={{ padding: 6 }}>
-                {m.installed
-                  ? <span style={{ color: "#2d7" }}>✓ installiert ({formatBytes(m.installed_bytes)})</span>
-                  : <span style={{ color: "#888" }}>– nicht installiert</span>}
-              </td>
-              <td style={{ padding: 6 }}>
-                {m.installed
-                  ? <button className="danger" onClick={() => remove(m.name)} disabled={!!downloading}>Löschen</button>
-                  : <button onClick={() => startDownload(m.name)} disabled={!!downloading}>Herunterladen</button>}
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Modell</th>
+              <th>Größe</th>
+              <th>Status</th>
+              <th>Aktion</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {models.map(m => (
+              <tr key={m.name}>
+                <td>{m.name}</td>
+                <td className="mono">~{m.size_mb} MB</td>
+                <td>
+                  {m.installed
+                    ? <span className="badge badge-ok">Installiert ({formatBytes(m.installed_bytes)})</span>
+                    : <span className="badge">Nicht installiert</span>}
+                </td>
+                <td>
+                  {m.installed
+                    ? <button className="danger compact" onClick={() => remove(m.name)} disabled={!!downloading}>Löschen</button>
+                    : <button className="compact" onClick={() => startDownload(m.name)} disabled={!!downloading}>Herunterladen</button>}
+                </td>
+              </tr>
+            ))}
+            {models.length === 0 && (
+              <tr><td colSpan={4} className="list-empty">Keine Modelle gefunden.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

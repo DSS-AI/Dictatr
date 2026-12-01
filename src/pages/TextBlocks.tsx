@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AppConfig, TextBlock } from "../types";
 import InfoTip from "../components/InfoTip";
@@ -8,7 +9,7 @@ export default function TextBlocks() {
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
 
-  if (!cfg) return <div>Lade…</div>;
+  if (!cfg) return <div className="page">Lade…</div>;
 
   const blocks = cfg.text_blocks ?? [];
   const save = (next: AppConfig) => { setCfg(next); ipc.saveConfig(next); };
@@ -39,34 +40,40 @@ export default function TextBlocks() {
   const showTips = cfg.general.show_tooltips !== false;
 
   return (
-    <div>
+    <div className="page">
       <h1>Textblöcke</h1>
-      <p>
-        Wiederkehrende Texte/Prompts, gruppiert nach frei wählbaren Kategorien. Über den
-        Prompt-Manager-Hotkey (Tab <b>Allgemein</b>) blitzschnell abrufbar und ins aktive Fenster
-        einfügbar.
+      <p className="page-intro">
+        Wiederkehrende Texte und Prompts, nach frei wählbaren Kategorien geordnet. Sie rufen sie
+        über den Prompt-Manager ab und fügen sie mit einem Klick ins aktive Fenster ein. Den
+        Hotkey dafür legen Sie unter <Link className="text-link" to="/allgemein">Allgemein</Link> fest.
       </p>
-      <button onClick={add}>+ Neuer Textblock</button>
-      {blocks.length === 0 && <p style={{ color: "#888" }}>Noch keine Textblöcke angelegt.</p>}
+      <div className="page-actions">
+        <button onClick={add}>Textblock hinzufügen</button>
+      </div>
+      {blocks.length === 0 && (
+        <p>Noch keine Textblöcke angelegt. Legen Sie über „Textblock hinzufügen“ einen an.</p>
+      )}
 
       <datalist id="tb-categories">
         {categories.map(c => <option key={c} value={c} />)}
       </datalist>
 
       {blocks.map((b, i) => (
-        <fieldset key={b.id}>
-          <legend>{b.title || "(ohne Titel)"}</legend>
+        <section className="card" key={b.id}>
+          <h2 className="card-title">{b.title || "(ohne Titel)"}</h2>
           <label>Titel<input value={b.title} onChange={e => update(i, { title: e.target.value })} /></label>
-          <label>Kategorie<InfoTip enabled={showTips} text="Frei wählbar (z. B. Prompts, Emails, Sonstiges). Blöcke mit gleicher Kategorie erscheinen im Picker unter demselben Reiter." />
+          <label>Kategorie<InfoTip enabled={showTips} text="Frei wählbar (z. B. Prompts, Emails, Sonstiges). Blöcke mit gleicher Kategorie erscheinen im Prompt-Manager unter demselben Reiter." />
             <input list="tb-categories" value={b.category}
               onChange={e => update(i, { category: e.target.value })}
               placeholder="z. B. Prompts" />
           </label>
-          <label>Inhalt<textarea value={b.content}
-            style={{ minHeight: 120, fontFamily: "ui-monospace, Consolas, monospace" }}
+          <label>Inhalt<textarea className="mono" value={b.content}
+            style={{ minHeight: 120 }}
             onChange={e => update(i, { content: e.target.value })} /></label>
-          <button className="danger" onClick={() => remove(i)}>Textblock löschen</button>
-        </fieldset>
+          <div className="card-footer">
+            <button className="danger" onClick={() => remove(i)}>Textblock löschen</button>
+          </div>
+        </section>
       ))}
     </div>
   );

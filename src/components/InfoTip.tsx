@@ -18,47 +18,13 @@ export default function InfoTip({ text, enabled }: Props) {
   return (
     <span
       ref={ref}
+      className="infotip"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: 13, height: 13,
-        marginLeft: 5,
-        borderRadius: "50%",
-        background: "var(--primary-dim)",
-        color: "var(--text)",
-        fontSize: 8,
-        fontWeight: 700,
-        cursor: "help",
-        userSelect: "none",
-        verticalAlign: "middle",
-      }}
     >
       ?
       {open && pos && (
-        <span
-          style={{
-            position: "fixed",
-            left: pos.left,
-            top: pos.top,
-            transform: "translateX(-50%)",
-            background: "#1a1a28",
-            color: "#e8e8f0",
-            border: "1px solid var(--field-border)",
-            borderRadius: 6,
-            padding: "8px 10px",
-            maxWidth: 360,
-            fontSize: 12,
-            fontWeight: 400,
-            lineHeight: 1.4,
-            boxShadow: "0 4px 16px rgba(0,0,0,0.5)",
-            zIndex: 9999,
-            pointerEvents: "none",
-            whiteSpace: "normal",
-          }}
-        >
+        <span className="infotip-pop" style={{ left: pos.left, top: pos.top }}>
           {text}
         </span>
       )}

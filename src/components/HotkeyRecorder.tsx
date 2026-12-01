@@ -50,17 +50,15 @@ export default function HotkeyRecorder({ value, onChange }: Props) {
   };
 
   return (
-    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+    <div className="hotkey-recorder">
       <input
-        style={{ flex: 1, margin: 0 }}
         readOnly
-        value={recording ? "…drücken…" : value}
+        value={recording ? "Tastenkombination drücken …" : value}
         onKeyDown={onKey}
         onFocus={() => setRecording(true)}
         onBlur={() => setRecording(false)}
       />
       <select
-        style={{ flex: "0 0 180px", margin: 0 }}
         value=""
         onChange={pickMultimediaKey}
         title="Multimedia-/Systemtaste wählen (z. B. LaunchMail)"

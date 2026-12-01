@@ -61,16 +61,17 @@ export default function PromptPicker() {
 
       {categories.length === 0 ? (
         <div className="picker-empty">
-          Keine Textblöcke angelegt.<br />
-          Im Hauptfenster unter <b>Textblöcke</b> anlegen.
+          Noch keine Textblöcke angelegt.<br />
+          Legen Sie sie im Hauptfenster unter <b>Textblöcke</b> an.
         </div>
       ) : (
         <>
-          <nav className="picker-tabs">
+          <nav className="tabs" role="tablist">
             {categories.map(c => (
               <button
                 key={c}
-                className={c === current ? "active" : ""}
+                role="tab"
+                aria-selected={c === current}
                 onClick={() => setActiveCat(c)}
               >
                 {c}

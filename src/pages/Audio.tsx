@@ -15,7 +15,7 @@ export default function Audio() {
     return () => { ipc.stopMicPreview().catch(() => {}); };
   }, []);
 
-  if (!cfg) return <div>Lade…</div>;
+  if (!cfg) return <div className="page">Lade…</div>;
 
   const stopIfActive = async () => {
     if (previewing) {
@@ -45,8 +45,14 @@ export default function Audio() {
   };
 
   return (
-    <div>
-      <h1>Audio</h1>
+    <div className="page">
+      <h1>Mikrofon</h1>
+      <p className="page-intro">
+        Wählen Sie, welches Mikrofon Dictatr für alle Profile benutzt, und prüfen Sie, ob es
+        ankommt. Nötig, wenn die Aufnahme leer bleibt oder das falsche Gerät aufnimmt.
+      </p>
+      <section className="card">
+      <h2 className="card-title">Eingabegerät</h2>
       <label>Mikrofon
         <select value={cfg.general.mic_device ?? ""} onChange={e => save(e.target.value || null)}>
           <option value="">System-Standard</option>
@@ -54,16 +60,17 @@ export default function Audio() {
         </select>
       </label>
       <div>
-        <label>Live-Pegelanzeige</label>
+        <label style={{ marginBottom: 0 }}>Live-Pegelanzeige</label>
         <LevelMeter />
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button onClick={togglePreview}>
+        <div className="actions">
+          <button className={previewing ? undefined : "primary"} onClick={togglePreview}>
             {previewing ? "Mikrofon-Test stoppen" : "Mikrofon testen"}
           </button>
-          {previewing && <small style={{ color: "#888" }}>Sprich ins Mikro — der Pegel sollte ausschlagen.</small>}
+          {previewing && <span className="hint" style={{ margin: 0 }}>Sprechen Sie ins Mikrofon — der Pegel sollte ausschlagen.</span>}
         </div>
-        {previewError && <p style={{ color: "#b23" }}>Fehler: {previewError}</p>}
+        {previewError && <p className="status-fehler">Fehler: {previewError}</p>}
       </div>
+      </section>
     </div>
   );
 }

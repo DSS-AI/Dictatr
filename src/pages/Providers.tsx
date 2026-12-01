@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AboStatus, AppConfig, DeviceStart, LlmProviderConfig, ProviderType } from "../types";
 import InfoTip from "../components/InfoTip";
@@ -89,21 +90,23 @@ function AboSection({ id, ts, onTest, onModels }: {
   return (
     <>
       <p>
-        {status?.logged_in ? `Angemeldet als ${status.email ?? "unbekannt"}` : "Nicht angemeldet"}
+        {status?.logged_in
+          ? <span className="badge badge-ok">Angemeldet als {status.email ?? "unbekannt"}</span>
+          : <span className="badge">Nicht angemeldet</span>}
       </p>
       {login && (
-        <div>
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 4 }}>{login.user_code}</div>
-          <small style={{ color: "#888", display: "block" }}>
+        <div className="box">
+          <div className="abo-code mono">{login.user_code}</div>
+          <p className="hint" style={{ margin: 0 }}>
             Code im Browser eingeben: {login.verification_url}
-          </small>
+          </p>
         </div>
       )}
-      {error && <p style={{ color: "#b23" }}>{error}</p>}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {error && <p className="status-fehler">{error}</p>}
+      <div className="actions">
         {login
           ? <button onClick={stopPolling}>Abbrechen</button>
-          : <button onClick={startLogin}>Anmelden</button>}
+          : <button className="primary" onClick={startLogin}>Anmelden</button>}
         <button onClick={logout}>Abmelden</button>
         <button onClick={updateModels} disabled={modelsBusy}>
           {modelsBusy ? "Lade…" : "Modelle aktualisieren"}
@@ -112,11 +115,11 @@ function AboSection({ id, ts, onTest, onModels }: {
           {ts.status === "running" ? "Teste…" : "Verbindung testen"}
         </button>
       </div>
-      {modelsError && <p style={{ color: "#b23" }}>✗ Fehler: {modelsError}</p>}
+      {modelsError && <p className="status-fehler">Fehler: {modelsError}</p>}
       {status?.logged_in && (
-        <small style={{ color: "#888", display: "block" }}>
+        <p className="hint" style={{ marginTop: 0 }}>
           Nach der ersten Anmeldung Dictatr einmal neu starten, damit Profile das Abo nutzen.
-        </small>
+        </p>
       )}
     </>
   );
@@ -132,7 +135,7 @@ export default function Providers() {
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
 
-  if (!cfg) return <div>Lade…</div>;
+  if (!cfg) return <div className="page">Lade…</div>;
   const showTips = cfg.general.show_tooltips !== false;
 
   const save = (next: AppConfig) => { cfgRef.current = next; setCfg(next); ipc.saveConfig(next); };
@@ -148,7 +151,7 @@ export default function Providers() {
     const preset = PROVIDER_PRESETS.open_router!;
     const pr: LlmProviderConfig = {
       id: crypto.randomUUID(),
-      name: "Neuer Provider",
+      name: "Neuer Anbieter",
       type: "open_router",
       base_url: preset.base_url,
       default_model: preset.default_model,
@@ -208,20 +211,27 @@ export default function Providers() {
   };
 
   return (
-    <div>
-      <h1>LLM-Anbieter (Post-Processing)</h1>
-      <p style={{ color: "#888", marginTop: -8 }}>
-        Pro Profil aktivierbar im Reiter „Profile" → „Post-Processing aktiv".
+    <div className="page">
+      <h1>KI-Anbieter</h1>
+      <p className="page-intro">
+        Zugänge zu KI-Diensten für die Nachbearbeitung und für die Spracherkennung per
+        Chat-Audio. Ein Profil wählt aus, welchen es benutzt
+        (unter <Link className="text-link" to="/profile">Profile</Link>).
       </p>
-      <button onClick={add}>+ Neuer Provider</button>
+      <div className="page-actions">
+        <button onClick={add}>Anbieter hinzufügen</button>
+      </div>
+      {cfg.providers.length === 0 && (
+        <p>Noch keine KI-Anbieter angelegt. Legen Sie über „Anbieter hinzufügen“ einen an.</p>
+      )}
       {cfg.providers.map((p, i) => {
         const preset = PROVIDER_PRESETS[p.type];
         const ts = testState[p.id] ?? { status: "idle" as const };
         return (
-          <fieldset key={p.id}>
-            <legend>{p.name}</legend>
+          <section className="card" key={p.id}>
+            <h2 className="card-title">{p.name || "(ohne Namen)"}</h2>
             <label>Name<input value={p.name} onChange={e => update(i, { name: e.target.value })} /></label>
-            <label>Typ<InfoTip enabled={showTips} text="API-Protokoll des Anbieters. OpenAI-kompatibel (Groq/LiteLLM/Ollama/OpenRouter) nutzt /v1/chat/completions mit Bearer-Auth. Anthropic hat eine eigene API-Form." />
+            <label>Typ<InfoTip enabled={showTips} text="Art des Zugangs. OpenAI-kompatibel (Groq, LiteLLM, Ollama, OpenRouter) nutzt /v1/chat/completions mit Bearer-Auth. Anthropic hat eine eigene API-Form. ChatGPT (Abo) meldet sich mit Ihrem ChatGPT-Konto an statt mit einem API-Key." />
               <select value={p.type} onChange={e => changeType(i, e.target.value as ProviderType)}>
                 <option value="openai">OpenAI</option>
                 <option value="open_router">OpenRouter</option>
@@ -239,32 +249,32 @@ export default function Providers() {
                 <label>Base-URL<InfoTip enabled={showTips} text="Root-URL der API, ohne Pfad. Dictatr hängt /v1/chat/completions und /v1/audio/transcriptions selbst an. Beispiel: https://openrouter.ai/api oder http://localhost:11434 für Ollama." />
                   <input value={p.base_url} onChange={e => update(i, { base_url: e.target.value })} />
                 </label>
-                <label>Default-Modell<InfoTip enabled={showTips} text="Standard-Modell wenn im Profil kein anderes angegeben ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
+                <label>Standardmodell<InfoTip enabled={showTips} text="Wird benutzt, wenn im Profil kein anderes Modell eingetragen ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
                   <input value={p.default_model} onChange={e => update(i, { default_model: e.target.value })} />
                 </label>
-                {preset?.model_hint && <small style={{ color: "#888" }}>{preset.model_hint}</small>}
-                <label>API-Key<InfoTip enabled={showTips} text="Wird im OS-Keyring gespeichert (Windows Credential Manager bzw. macOS Keychain), NICHT in der config.json. Kannst du gefahrlos ins Repo syncen." />
+                {preset?.model_hint && <p className="hint">{preset.model_hint}</p>}
+                <label>API-Key<InfoTip enabled={showTips} text="Wird im OS-Keyring gespeichert (Windows Credential Manager bzw. macOS Keychain), nicht in der config.json." />
                   <input type="password" value={apiKeyInputs[p.id] ?? ""}
                     onChange={e => setApiKeyInputs({ ...apiKeyInputs, [p.id]: e.target.value })} />
                 </label>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button onClick={() => saveApiKey(p.id)}>API-Key speichern</button>
+                <div className="actions">
+                  <button className="primary" onClick={() => saveApiKey(p.id)}>API-Key speichern</button>
                   <button onClick={() => testKey(p.id)} disabled={ts.status === "running"}>
                     {ts.status === "running" ? "Teste…" : "API-Key testen"}
                   </button>
                 </div>
               </>
             )}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="danger" onClick={() => remove(i)}>Provider löschen</button>
-            </div>
             {ts.status === "ok" && (
-              <p style={{ color: "#2d7a2d" }}>✓ OK — Antwort: {ts.message}</p>
+              <p className="status-ok">Verbindung in Ordnung. Antwort: {ts.message}</p>
             )}
             {ts.status === "error" && (
-              <p style={{ color: "#b23" }}>✗ Fehler: {ts.message}</p>
+              <p className="status-fehler">Fehler: {ts.message}</p>
             )}
-          </fieldset>
+            <div className="card-footer">
+              <button className="danger" onClick={() => remove(i)}>Anbieter löschen</button>
+            </div>
+          </section>
         );
       })}
     </div>

@@ -6,7 +6,7 @@ import Providers from "./pages/Providers";
 import Vocabulary from "./pages/Vocabulary";
 import TextBlocks from "./pages/TextBlocks";
 import Audio from "./pages/Audio";
-import Models from "./pages/Models";
+import SpeechRecognition from "./pages/SpeechRecognition";
 import General from "./pages/General";
 import History from "./pages/History";
 import UpdateBanner from "./components/UpdateBanner";
@@ -35,28 +35,42 @@ export default function App() {
     <BrowserRouter>
       <div className="app">
         <nav className="sidebar">
-          <h2>Dictatr</h2>
-          <NavLink to="/profiles">Profile</NavLink>
-          <NavLink to="/providers">LLM-Anbieter</NavLink>
-          <NavLink to="/vocabulary">Wörterbuch</NavLink>
+          <div className="sidebar-brand">Dictatr</div>
+          <div className="nav-group-title">Diktieren</div>
+          <NavLink to="/profile">Profile</NavLink>
+          <NavLink to="/woerterbuch">Wörterbuch</NavLink>
           <NavLink to="/textbloecke">Textblöcke</NavLink>
-          <NavLink to="/audio">Audio</NavLink>
-          <NavLink to="/models">Modelle</NavLink>
-          <NavLink to="/general">Allgemein</NavLink>
-          <NavLink to="/history">History</NavLink>
+          <div className="nav-group-title">Dienste</div>
+          <NavLink to="/spracherkennung">Spracherkennung</NavLink>
+          <NavLink to="/ki-anbieter">KI-Anbieter</NavLink>
+          <div className="nav-group-title">Gerät &amp; App</div>
+          <NavLink to="/mikrofon">Mikrofon</NavLink>
+          <NavLink to="/allgemein">Allgemein</NavLink>
+          <div className="nav-bottom">
+            <NavLink to="/verlauf">Verlauf</NavLink>
+          </div>
         </nav>
         <main className="content">
           {update && <UpdateBanner update={update} onDismiss={() => setUpdate(null)} />}
           <Routes>
-            <Route path="/" element={<Navigate to="/profiles" />} />
-            <Route path="/profiles" element={<Profiles />} />
-            <Route path="/providers" element={<Providers />} />
-            <Route path="/vocabulary" element={<Vocabulary />} />
+            <Route path="/" element={<Navigate to="/profile" replace />} />
+            <Route path="/profile" element={<Profiles />} />
+            <Route path="/woerterbuch" element={<Vocabulary />} />
             <Route path="/textbloecke" element={<TextBlocks />} />
-            <Route path="/audio" element={<Audio />} />
-            <Route path="/models" element={<Models />} />
-            <Route path="/general" element={<General />} />
-            <Route path="/history" element={<History />} />
+            <Route path="/spracherkennung" element={<SpeechRecognition />} />
+            <Route path="/ki-anbieter" element={<Providers />} />
+            <Route path="/mikrofon" element={<Audio />} />
+            <Route path="/allgemein" element={<General />} />
+            <Route path="/verlauf" element={<History />} />
+            {/* Alte Routen leiten auf die neuen Seiten um. */}
+            <Route path="/profiles" element={<Navigate to="/profile" replace />} />
+            <Route path="/providers" element={<Navigate to="/ki-anbieter" replace />} />
+            <Route path="/vocabulary" element={<Navigate to="/woerterbuch" replace />} />
+            <Route path="/audio" element={<Navigate to="/mikrofon" replace />} />
+            <Route path="/models" element={<Navigate to="/spracherkennung" replace />} />
+            <Route path="/general" element={<Navigate to="/allgemein" replace />} />
+            <Route path="/history" element={<Navigate to="/verlauf" replace />} />
+            <Route path="*" element={<Navigate to="/profile" replace />} />
           </Routes>
         </main>
       </div>

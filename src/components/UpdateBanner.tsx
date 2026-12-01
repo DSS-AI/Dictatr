@@ -38,19 +38,14 @@ export default function UpdateBanner({ update, onDismiss }: Props) {
             {pct !== null ? `Lade… ${pct} %` : "Lade…"}
           </span>
         )}
-        {error && <span className="update-banner-error">{error}</span>}
+        {error && <span className="status-fehler">{error}</span>}
       </div>
       <div className="update-banner-actions">
-        <button onClick={handleInstall} disabled={installing}>
-          {installing ? "Installiere…" : "Installieren"}
+        <button className="primary compact" onClick={handleInstall} disabled={installing}>
+          {installing ? "Installiere…" : "Update installieren"}
         </button>
-        <button
-          className="secondary"
-          onClick={onDismiss}
-          disabled={installing}
-          aria-label="Verwerfen"
-        >
-          ×
+        <button className="ghost compact" onClick={onDismiss} disabled={installing}>
+          Ausblenden
         </button>
       </div>
     </div>
