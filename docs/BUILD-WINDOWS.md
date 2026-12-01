@@ -133,18 +133,19 @@ Nach dem Download muss der Pfad im Code aktuell auf `ggml-base.bin` zeigen (`src
 ## 7. Erste Konfiguration nach Installation
 
 1. Tray-Icon → Rechtsklick → „Einstellungen"
-2. Tab **LLM-Anbieter** → „+ Neuer Provider"
-   - Beispiel OpenAI: Typ „OpenAI", Base-URL `https://api.openai.com`, Default-Modell `gpt-4o-mini`
+2. Seite **KI-Anbieter** (Gruppe „Dienste") → „Anbieter hinzufügen"
+   - Beispiel OpenAI: Typ „OpenAI", Base-URL `https://api.openai.com`; das „Standardmodell" bleibt leer (nur Platzhalter, z. B. `gpt-4o-mini`) und wird eingetragen oder in den Profilen gewählt
+   - Alternative ohne API-Key: Typ „ChatGPT (Abo)" → „Anmelden" (Gerätecode) → „Modelle aktualisieren"
    - API-Key eingeben → „API-Key speichern" (landet im Windows Credential Manager, NICHT in `config.json`)
-3. Tab **Profile** → „+ Neues Profil"
+3. Seite **Profile** → „Profil hinzufügen"
    - Name: „Standard"
    - Hotkey: In das Feld klicken, dann gewünschte Tastenkombi drücken (z.B. `Ctrl+Alt+Space`)
    - Modus: Push-to-talk
-   - Backend: „Lokal (whisper.cpp)" (funktioniert ohne Server) oder „GPU-Server" (falls Remote-Endpoint existiert)
+   - Spracherkennung: „Lokal (whisper.cpp)" (funktioniert ohne Server) oder „GPU-Server" (falls Remote-Endpoint existiert)
    - Sprache: Deutsch
-   - Post-Processing: erstmal aus — später einschalten und LLM-Profil wählen
+   - Nachbearbeitung: erstmal aus — später einschalten, KI-Anbieter und Modell wählen (ohne Modell findet keine Nachbearbeitung statt)
 
-4. Tab **Audio** → Mikrofon auswählen, Pegel testen (beim Reinsprechen sollte der grüne Balken ausschlagen — aktuell sieht man nur was, wenn auch Aufnahme läuft, das ist in einer Version 0.2 als Live-Test zu verbessern).
+4. Seite **Mikrofon** → Mikrofon auswählen, Pegel testen (beim Reinsprechen sollte der grüne Balken ausschlagen — aktuell sieht man nur was, wenn auch Aufnahme läuft, das ist in einer Version 0.2 als Live-Test zu verbessern).
 
 ---
 
@@ -164,7 +165,7 @@ Wenn's nicht funktioniert: `%APPDATA%\Dictatr\logs\` anschauen (Logs sind aktuel
 - **Remote-Whisper-Backend:** der `/api/dictate`-Endpoint existiert im DSS-V-A-Transcribe-Server noch nicht. Nur Local-Whisper testbar.
 - **Pro-Hotkey-Tray-Icon-Farben:** Struktur ist da, Icons selbst noch Platzhalter.
 - **Sounds beim Start/Stop:** nicht implementiert.
-- **Live-Level-Meter im Audio-Tab:** zeigt nur während aktiver Aufnahme einen Wert.
+- **Live-Level-Meter auf der Seite Mikrofon:** zeigt nur während aktiver Aufnahme einen Wert.
 - **Auto-Update:** Phase 2.
 - **macOS-Build:** Phase 2.
 
@@ -176,7 +177,7 @@ Wenn's nicht funktioniert: `%APPDATA%\Dictatr\logs\` anschauen (Logs sind aktuel
 |---|---|---|
 | App startet, Tray-Icon fehlt | Bundler-Icon nicht erzeugt | `src-tauri/icons/icon.ico` mit echtem Icon ersetzen |
 | Hotkey reagiert nicht | Konflikt mit System-Shortcut (z.B. Win+Space) | anderen Hotkey wählen |
-| „device not found" | Mic-Name in Config vs. aktuelles Gerät | Audio-Tab: auf „System-Standard" umstellen |
+| „device not found" | Mic-Name in Config vs. aktuelles Gerät | Seite Mikrofon: auf „System-Standard" umstellen |
 | Text wird nicht eingefügt | Zielfenster akzeptiert keine Keystrokes (UAC-Dialog, abgesicherter Modus) | Clipboard-Fallback greift automatisch — per `Strg+V` einfügen |
 | Transcription dauert >10s | Modell zu groß für CPU | `ggml-tiny.bin` oder `ggml-base.bin` statt `ggml-medium.bin` |
 

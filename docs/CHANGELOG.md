@@ -1,5 +1,23 @@
 # Dictatr — Änderungs-Log
 
+## Unreleased — ChatGPT-Abo, Design V3.1, neue Menüführung
+
+> Branch `feat/design-v3` (enthält die ChatGPT-Abo-Arbeit aus `feat/chatgpt-abo`). Abnahmetest am 01.12.2026
+> mit dem echten ChatGPT-Abo. Offen: Test der Abmeldung (Benachrichtigung genau einmal).
+
+- **ChatGPT-Abo als Nachbearbeitungs-Anbieter.** Neuer Anbietertyp „ChatGPT (Abo)" (`chatgpt_abo`, Modul `llm/chatgpt_abo/`, Tauri-Befehle in `src-tauri/src/abo.rs`): Anmeldung mit dem ChatGPT-Konto per Gerätecode statt API-Key, Token-Erneuerung mit Timeout, Tokens im OS-Keyring. Nachbearbeitung und Modellliste laufen über die Abo-Schnittstelle (SSE-Stream; abgeschnittene Antworten gelten als Fehler). Wird das Abo abgemeldet, meldet der Orchestrator den Fehlerfall `AboLoggedOut` und zeigt eine Windows-Benachrichtigung.
+  - **Abnahme 01.12.2026:** Anmeldung per Gerätecode funktioniert („Angemeldet als …"), „Modelle aktualisieren" lieferte 10 Modelle (gpt-5.6-luna bis gpt-6.2-sol, keine internen), die Nachbearbeitung per SSE setzt Satzzeichen korrekt.
+  - **Zeiten (Stoppuhr):** Transkription 0,7–0,9 s (GPU-Server X1Pro); Nachbearbeitung mit gpt-6.2-sol rund 3,5–4 s, mit gpt-6-luna rund 2 s. Die Dauer der Nachbearbeitung wird zusätzlich im Log gemessen.
+  - **Noch nicht am echten Abo gemessen:** `reasoning: {effort: "low"}` im Abo-Request (Commit `0daf554`), um die Antwortzeit zu senken.
+- **Design V3.1 und neue Menüführung.** Oberfläche nach DSS-Design-System V3.1 (hell, Akzent `#08987a`, Hauptkarten 2 px schwarz, alles Klickbare füllt sich im Hover grün, Geist lokal über `@fontsource-variable`, keine Projektkopie der Spec). Die Tabs sind jetzt acht Seiten in vier Gruppen: **Diktieren** (Profile, Wörterbuch, Prompt-Manager), **Dienste** (Spracherkennung, KI-Anbieter), **Gerät & App** (Mikrofon, Allgemein) und **Verlauf**. Die Seite „Textblöcke" heißt jetzt „Prompt-Manager" und trägt ihren Hotkey selbst (zuvor unter Allgemein). Die neue Seite „Spracherkennung" fasst GPU-Server-Adresse, Cloudflare-Zugangsdaten, „Verbindung testen" und die lokalen Whisper-Modelle zusammen (vorher Allgemein bzw. Modelle). Neue Komponente `SaveStatus`; alte Pfade (`/providers`, `/audio`, `/models` …) leiten auf die neuen Seiten um. Begriffe vereinheitlicht: KI-Anbieter, Spracherkennung, Nachbearbeitung, Mikrofon, Verlauf.
+- **UI-Korrekturen aus dem Abnahmetest.**
+  - Cloudflare-Secret wurde gelöscht, wenn „Secret speichern" bei leerem Feld (das Feld bleibt immer leer) geklickt wurde. Der Knopf ist bei leerem Feld deaktiviert; „Secret entfernen" ist ein eigener Knopf mit Bestätigung durch zweiten Klick (5 s, Doppelklick-Schutz).
+  - GPU-Server-Adresse mit angehängtem `/v1/models` führte zu 404 „Model 'v1/audio/transcriptions' not found". `normalize_remote_url` entfernt ein Pfadsegment ab `/v1` jetzt.
+  - Das Voreinstellungs-Modell von OpenRouter (`anthropic/claude-3.5-sonnet`) lieferte 404. Voreinstellungen lassen das Modell jetzt leer (nur Platzhalter).
+  - Ein Typwechsel des Anbieters machte Profile, die ihn nutzen, still unbrauchbar. Jetzt fragt eine Bestätigung im Formular und nennt die betroffenen Profile.
+  - Ohne Modell überspringt der Orchestrator die Nachbearbeitung ohne Meldung (nur Chat-Audio fällt auf das Standardmodell des Anbieters zurück). Die Oberfläche weist jetzt auf „Ohne Modell keine Nachbearbeitung." hin; ein Fallback im Core bleibt eine mögliche spätere Aufgabe.
+- **Test repariert.** `transcribes_against_mock_server` war nicht flaky, sondern veraltet: der Mock lauschte auf `/api/dictate`, die App ruft `/v1/audio/transcriptions` auf. Die Core-Suite ist jetzt vollständig grün (81 von 82, 1 ignored).
+
 ## v0.1.11 — 2026-12-01 — Zuverlässige Aufnahme + Single-Instance
 
 > Beide Fixes stammen aus `feat/macos-port` (19.06.2026) und waren bisher in keinem

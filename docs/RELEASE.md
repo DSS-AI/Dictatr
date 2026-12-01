@@ -176,7 +176,7 @@ gh release upload v0.2.0 latest.json
 
 - Auf einem Rechner mit älterer Dictatr-Version App starten → Banner „Dictatr 0.2.0 ist verfügbar" erscheint.
 - „Installieren" klicken → Download-Progress, MSI installiert, App startet neu.
-- Allgemein-Tab → „Aktuelle Version: 0.2.0".
+- Seite Allgemein → „Aktuelle Version: 0.2.0".
 - „Nach Updates suchen" → „Du hast bereits die aktuellste Version."
 
 ---
