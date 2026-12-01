@@ -41,3 +41,6 @@ src-tauri/gen/
 .vite/
 
 beispiele/
+
+# Lokale Screenshots/Uploads (AI OS)
+aios-uploads/
