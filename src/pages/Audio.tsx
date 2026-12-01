@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { ipc } from "../ipc";
 import type { AppConfig } from "../types";
 import LevelMeter from "../components/LevelMeter";
+import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 
 export default function Audio() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [devices, setDevices] = useState<string[]>([]);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const saveStatus = useSaveStatus();
 
   useEffect(() => {
     ipc.getConfig().then(setCfg).catch(console.error);
@@ -28,7 +30,7 @@ export default function Audio() {
     await stopIfActive();
     const next = { ...cfg, general: { ...cfg.general, mic_device: micDevice } };
     setCfg(next);
-    ipc.saveConfig(next);
+    saveStatus.track(ipc.saveConfig(next));
   };
 
   const togglePreview = async () => {
@@ -46,13 +48,20 @@ export default function Audio() {
 
   return (
     <div className="page">
-      <h1>Mikrofon</h1>
+      <div className="page-head">
+        <h1>Mikrofon</h1>
+        <SaveStatus state={saveStatus.state} />
+      </div>
       <p className="page-intro">
         Wählen Sie, welches Mikrofon Dictatr für alle Profile benutzt, und prüfen Sie, ob es
         ankommt. Nötig, wenn die Aufnahme leer bleibt oder das falsche Gerät aufnimmt.
       </p>
       <section className="card">
       <h2 className="card-title">Eingabegerät</h2>
+      <p className="card-text">
+        Ein neu gewähltes Mikrofon gilt für Diktate nach einem Neustart von Dictatr; der Test
+        unten nutzt es sofort.
+      </p>
       <label>Mikrofon
         <select value={cfg.general.mic_device ?? ""} onChange={e => save(e.target.value || null)}>
           <option value="">System-Standard</option>

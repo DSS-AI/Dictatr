@@ -27,7 +27,7 @@ pub static ABO_HINT_SHOWN: AtomicBool = AtomicBool::new(false);
 
 const HINT_TITLE: &str = "Dictatr";
 const HINT_BODY: &str =
-    "ChatGPT-Abo abgemeldet – Text unkorrigiert eingefügt. Bitte unter LLM-Provider neu anmelden.";
+    "ChatGPT-Abo abgemeldet – Text unkorrigiert eingefügt. Bitte unter KI-Anbieter neu anmelden.";
 
 /// Holt den Anbieter zur ID oder legt ihn (einmalig) an.
 pub fn abo_provider(reg: &AboRegistry, id: Uuid) -> Arc<ChatgptAboProvider> {

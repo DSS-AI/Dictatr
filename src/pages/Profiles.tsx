@@ -156,9 +156,12 @@ export default function Profiles() {
                 {(() => {
                   const abo = cfg.providers.find(pr => pr.id === p.post_processing.llm_provider_id && pr.type === "chatgpt_abo");
                   if (!abo) return (
-                    <label>Modell (leer = Standardmodell des Anbieters)<InfoTip enabled={showTips} text="Konkretes Modell des Anbieters. Bei OpenRouter im Format vendor/model (z. B. anthropic/claude-3.5-sonnet)." />
-                      <input value={p.post_processing.model ?? ""}
-                      onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })} /></label>
+                    <>
+                      <label>Modell<InfoTip enabled={showTips} text="Konkretes Modell des Anbieters. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
+                        <input value={p.post_processing.model ?? ""}
+                        onChange={e => update(i, { post_processing: { ...p.post_processing, model: e.target.value || null } })} /></label>
+                      {!p.post_processing.model && <p className="hint">Ohne Modell keine Nachbearbeitung.</p>}
+                    </>
                   );
                   const models = abo.models ?? [];
                   const cur = p.post_processing.model ?? "";

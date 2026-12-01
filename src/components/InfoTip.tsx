@@ -19,8 +19,12 @@ export default function InfoTip({ text, enabled }: Props) {
     <span
       ref={ref}
       className="infotip"
+      tabIndex={0}
+      aria-label="Hilfe"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
     >
       ?
       {open && pos && (

@@ -3,18 +3,19 @@ import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AboStatus, AppConfig, DeviceStart, LlmProviderConfig, ProviderType } from "../types";
 import InfoTip from "../components/InfoTip";
+import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 
 type TestState = { status: "idle" | "running" | "ok" | "error"; message?: string };
 
 // Presets setzen kein Modell: Der Beispielwert steht nur als Platzhalter im Feld.
-const PROVIDER_PRESETS: Partial<Record<ProviderType, { base_url: string; default_model: string; placeholder?: string; model_hint?: string }>> = {
-  openai:            { base_url: "https://api.openai.com",         default_model: "", placeholder: "z. B. gpt-4o-mini" },
-  openai_compatible: { base_url: "http://localhost:11434",         default_model: "", placeholder: "z. B. llama3.1" },
-  open_router:       { base_url: "https://openrouter.ai/api",      default_model: "", placeholder: "z. B. google/gemini-2.5-flash",
+const PROVIDER_PRESETS: Partial<Record<ProviderType, { base_url: string; placeholder?: string; model_hint?: string }>> = {
+  openai:            { base_url: "https://api.openai.com",         placeholder: "z. B. gpt-4o-mini" },
+  openai_compatible: { base_url: "http://localhost:11434",         placeholder: "z. B. llama3.1" },
+  open_router:       { base_url: "https://openrouter.ai/api",      placeholder: "z. B. google/gemini-2.5-flash",
                        model_hint: "Format: vendor/model — z. B. google/gemini-2.5-flash, openai/gpt-4o-mini" },
-  anthropic:         { base_url: "https://api.anthropic.com",      default_model: "", placeholder: "z. B. claude-3-5-sonnet-latest" },
-  ollama:            { base_url: "http://localhost:11434",         default_model: "", placeholder: "z. B. llama3.1" },
-  chatgpt_abo:       { base_url: "",                               default_model: "" },
+  anthropic:         { base_url: "https://api.anthropic.com",      placeholder: "z. B. claude-3-5-sonnet-latest" },
+  ollama:            { base_url: "http://localhost:11434",         placeholder: "z. B. llama3.1" },
+  chatgpt_abo:       { base_url: "" },
 };
 
 const TYPE_LABELS: Record<ProviderType, string> = {
@@ -124,7 +125,7 @@ function AboSection({ id, ts, onTest, onModels }: {
       <div className="actions">
         {login
           ? <button onClick={stopPolling}>Abbrechen</button>
-          : !status?.logged_in && <button className="primary" onClick={startLogin}>Anmelden</button>}
+          : status && !status.logged_in && <button className="primary" onClick={startLogin}>Anmelden</button>}
         {status?.logged_in && <button onClick={logout}>Abmelden</button>}
         <button onClick={updateModels} disabled={modelsBusy}>
           {modelsBusy ? "Lade…" : "Modelle aktualisieren"}
@@ -153,6 +154,7 @@ export default function Providers() {
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
   const [testState, setTestState] = useState<Record<string, TestState>>({});
   const [pendingType, setPendingType] = useState<Record<string, ProviderType>>({});
+  const saveStatus = useSaveStatus();
 
   const cfgRef = useRef<AppConfig | null>(null);
   cfgRef.current = cfg;
@@ -162,7 +164,7 @@ export default function Providers() {
   if (!cfg) return <div className="page">Lade…</div>;
   const showTips = cfg.general.show_tooltips !== false;
 
-  const save = (next: AppConfig) => { cfgRef.current = next; setCfg(next); ipc.saveConfig(next); };
+  const save = (next: AppConfig) => { cfgRef.current = next; setCfg(next); saveStatus.track(ipc.saveConfig(next)); };
 
   // Nach async-Abruf: Patch per ID auf den neuesten Stand anwenden, gelöschter Anbieter -> nichts speichern.
   const setModels = (id: string, models: string[]) => {
@@ -178,7 +180,7 @@ export default function Providers() {
       name: "Neuer Anbieter",
       type: "open_router",
       base_url: preset.base_url,
-      default_model: preset.default_model,
+      default_model: "",
     };
     save({ ...cfg, providers: [...cfg.providers, pr] });
   };
@@ -211,7 +213,7 @@ export default function Providers() {
   // Wird der Anbieter von Profilen benutzt, erst in der Karte nachfragen.
   const requestType = (i: number, t: ProviderType) => {
     const current = cfg.providers[i];
-    if (t === current.type) return;
+    if (t === current.type) { clearPending(current.id); return; }
     if (usedBy(current.id).length > 0) {
       setPendingType(s => ({ ...s, [current.id]: t }));
       return;
@@ -248,7 +250,10 @@ export default function Providers() {
 
   return (
     <div className="page">
-      <h1>KI-Anbieter</h1>
+      <div className="page-head">
+        <h1>KI-Anbieter</h1>
+        <SaveStatus state={saveStatus.state} />
+      </div>
       <p className="page-intro">
         Zugänge zu KI-Diensten für die Nachbearbeitung und für die Spracherkennung per
         Chat-Audio. Ein Profil wählt aus, welchen es benutzt
@@ -302,7 +307,7 @@ export default function Providers() {
                 <label>Base-URL<InfoTip enabled={showTips} text="Root-URL der API, ohne Pfad. Dictatr hängt /v1/chat/completions und /v1/audio/transcriptions selbst an. Beispiel: https://openrouter.ai/api oder http://localhost:11434 für Ollama." />
                   <input value={p.base_url} onChange={e => update(i, { base_url: e.target.value })} />
                 </label>
-                <label>Standardmodell<InfoTip enabled={showTips} text="Wird benutzt, wenn im Profil kein anderes Modell eingetragen ist. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
+                <label>Standardmodell<InfoTip enabled={showTips} text="Wird für die Spracherkennung per Chat-Audio benutzt, wenn das Profil kein Modell angibt. Bei OpenRouter im Format vendor/model (z. B. google/gemini-2.5-flash)." />
                   <input value={p.default_model} placeholder={preset?.placeholder}
                     onChange={e => update(i, { default_model: e.target.value })} />
                 </label>
@@ -312,7 +317,8 @@ export default function Providers() {
                     onChange={e => setApiKeyInputs({ ...apiKeyInputs, [p.id]: e.target.value })} />
                 </label>
                 <div className="actions">
-                  <button className="primary" onClick={() => saveApiKey(p.id)}>API-Key speichern</button>
+                  <button className={apiKeyInputs[p.id] ? "primary" : undefined}
+                    onClick={() => saveApiKey(p.id)} disabled={!apiKeyInputs[p.id]}>API-Key speichern</button>
                   <button onClick={() => testKey(p.id)} disabled={ts.status === "running"}>
                     {ts.status === "running" ? "Teste…" : "API-Key testen"}
                   </button>

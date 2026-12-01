@@ -293,16 +293,16 @@ impl Orchestrator {
             TranscriptionBackendId::RemoteWhisper => Ok(self.remote_backend.clone()),
             TranscriptionBackendId::LocalWhisper => self.local_backend.clone().ok_or_else(|| {
                 AppError::Transcription(
-                    "Lokales Whisper-Modell nicht installiert — bitte unter \"Modelle\" herunterladen oder Remote-Backend wählen".into(),
+                    "Lokales Whisper-Modell nicht installiert — bitte unter Spracherkennung herunterladen oder im Profil den GPU-Server wählen".into(),
                 )
             }),
             TranscriptionBackendId::LlmTranscription => {
                 let pid = profile.llm_transcription.llm_provider_id.ok_or_else(|| {
-                    AppError::Transcription("LLM-Provider im Profil nicht gesetzt".into())
+                    AppError::Transcription("Kein KI-Anbieter im Profil gewählt".into())
                 })?;
                 let (cfg, key) = self.llm_provider_keys.get(&pid).ok_or_else(|| {
                     AppError::Transcription(
-                        "LLM-Provider hat keinen API-Key oder wurde gelöscht".into(),
+                        "KI-Anbieter hat keinen API-Key oder wurde gelöscht".into(),
                     )
                 })?;
                 let model = profile.llm_transcription.model.clone()

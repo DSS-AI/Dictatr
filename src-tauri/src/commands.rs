@@ -182,7 +182,7 @@ pub async fn test_llm_provider(
 ) -> std::result::Result<String, String> {
     let cfg = config::load().map_err(|e| e.to_string())?;
     let p = cfg.providers.iter().find(|p| p.id == provider_id)
-        .ok_or_else(|| "Provider nicht in Konfiguration gefunden".to_string())?;
+        .ok_or_else(|| "Anbieter nicht in Konfiguration gefunden".to_string())?;
 
     // ChatGPT-Abo: no API key, login lives in the shared registry instance.
     if p.r#type == ProviderType::ChatgptAbo {
@@ -205,7 +205,7 @@ pub async fn test_llm_provider(
         .map_err(|e| format!("Kein API-Key gespeichert ({e})"))?;
 
     let model = if p.default_model.trim().is_empty() {
-        return Err("Kein Default-Modell gesetzt".to_string());
+        return Err("Kein Standardmodell gesetzt".to_string());
     } else {
         p.default_model.clone()
     };

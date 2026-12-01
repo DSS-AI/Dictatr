@@ -3,16 +3,18 @@ import { Link } from "react-router-dom";
 import { ipc } from "../ipc";
 import type { AppConfig, TextBlock } from "../types";
 import InfoTip from "../components/InfoTip";
+import { SaveStatus, useSaveStatus } from "../components/SaveStatus";
 
 export default function TextBlocks() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
+  const saveStatus = useSaveStatus();
 
   useEffect(() => { ipc.getConfig().then(setCfg).catch(console.error); }, []);
 
   if (!cfg) return <div className="page">Lade…</div>;
 
   const blocks = cfg.text_blocks ?? [];
-  const save = (next: AppConfig) => { setCfg(next); ipc.saveConfig(next); };
+  const save = (next: AppConfig) => { setCfg(next); saveStatus.track(ipc.saveConfig(next)); };
 
   // Distinct categories already in use — fed into the datalist for quick reuse.
   const categories = Array.from(
@@ -41,7 +43,10 @@ export default function TextBlocks() {
 
   return (
     <div className="page">
-      <h1>Textblöcke</h1>
+      <div className="page-head">
+        <h1>Textblöcke</h1>
+        <SaveStatus state={saveStatus.state} />
+      </div>
       <p className="page-intro">
         Wiederkehrende Texte und Prompts, nach frei wählbaren Kategorien geordnet. Sie rufen sie
         über den Prompt-Manager ab und fügen sie mit einem Klick ins aktive Fenster ein. Den

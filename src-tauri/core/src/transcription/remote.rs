@@ -147,11 +147,9 @@ mod tests {
     async fn transcribes_against_mock_server() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/dictate"))
+            .and(path("/v1/audio/transcriptions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "text": "Hallo Welt",
-                "duration_ms": 123,
-                "backend": "mock"
+                "text": "Hallo Welt"
             })))
             .mount(&server)
             .await;
@@ -160,14 +158,14 @@ mod tests {
         let samples = vec![0.0f32; 16_000];
         let out = be.transcribe(&samples, Language::De, &[]).await.unwrap();
         assert_eq!(out.text, "Hallo Welt");
-        assert_eq!(out.duration_ms, 123);
+        assert_eq!(out.backend_id, "remote-whisper");
     }
 
     #[tokio::test]
     async fn returns_error_on_401() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/api/dictate"))
+            .and(path("/v1/audio/transcriptions"))
             .respond_with(ResponseTemplate::new(401))
             .mount(&server)
             .await;

@@ -9,7 +9,6 @@
   --brand-foreground: #ffffff;
   --brand-10: rgba(8, 152, 122, 0.10);
   --brand-20: rgba(8, 152, 122, 0.20);
-  --brand-15: rgba(8, 152, 122, 0.15);
 
   --background: #f3f4f6;
   --card: #ffffff;
@@ -312,8 +311,7 @@ button.text-link:hover:not(:disabled) {
 /* --- Status und Badges --------------------------------------------------- */
 .status-ok { color: var(--success-text); }
 .status-fehler { color: var(--destructive-text); }
-.status-warnung { color: var(--warning-text); }
-p.status-ok, p.status-fehler, p.status-warnung { margin: 0 0 16px; word-break: break-word; }
+p.status-ok, p.status-fehler { margin: 0 0 16px; word-break: break-word; }
 
 .badge {
   display: inline-flex;
@@ -328,8 +326,6 @@ p.status-ok, p.status-fehler, p.status-warnung { margin: 0 0 16px; word-break: b
   white-space: nowrap;
 }
 .badge-ok { background: var(--success-10); color: var(--success-text); }
-.badge-warnung { background: var(--warning-10); color: var(--warning-text); }
-.badge-fehler { background: var(--destructive-10); color: var(--destructive-text); }
 
 /* --- Tabellen (Modelle) -------------------------------------------------- */
 table { width: 100%; border-collapse: collapse; }
@@ -579,3 +575,4 @@ button.list-row-main:hover .list-meta { color: var(--brand-foreground); }
 .save-status.status-fehler { color: var(--destructive-text); }
 .box-warnung { border-color: var(--warning); background: var(--warning-10); color: var(--warning-text); }
 .box-warnung p { margin: 0 0 12px; }
+.infotip:focus-visible { outline: none; box-shadow: var(--shadow-brand); }
