@@ -235,10 +235,16 @@ impl Orchestrator {
                         &vocab_snapshot,
                         profile.post_processing.system_prompt.as_deref(),
                     );
-                    match provider.complete(&prompt.system, &prompt.user, model).await {
-                        Ok(corrected) => final_text = corrected,
+                    let pp_start = std::time::Instant::now();
+                    let pp_result = provider.complete(&prompt.system, &prompt.user, model).await;
+                    let elapsed_ms = pp_start.elapsed().as_millis();
+                    match pp_result {
+                        Ok(corrected) => {
+                            eprintln!("[orch] post-processing done: {} chars, {}ms", corrected.len(), elapsed_ms);
+                            final_text = corrected;
+                        }
                         Err(e) => {
-                            eprintln!("post-processing failed, using raw text: {e:?}");
+                            eprintln!("post-processing failed after {elapsed_ms}ms, using raw text: {e:?}");
                             report_post_processing_error(&e, &self.on_abo_logged_out);
                         }
                     }
