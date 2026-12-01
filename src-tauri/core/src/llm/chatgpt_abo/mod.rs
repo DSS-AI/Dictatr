@@ -36,9 +36,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-/// Reasoning-Aufwand der Responses-API-Anfrage (niedrig = schneller).
-const REASONING_EFFORT: &str = "low";
-
 /// Erneuern, sobald weniger als fünf Minuten Restlaufzeit bleiben.
 const REFRESH_MARGIN: Duration = Duration::from_secs(300);
 
@@ -268,7 +265,6 @@ impl LlmProvider for ChatgptAboProvider {
             }],
             "stream": true,
             "store": false,
-            "reasoning": { "effort": REASONING_EFFORT },
         });
         let url = format!("{}/responses", self.ep.api_base);
         let body = self
@@ -700,7 +696,6 @@ mod tests {
         let reqs = server.received_requests().await.unwrap();
         let body: serde_json::Value = serde_json::from_slice(&reqs.iter().find(|r| r.url.path() == "/responses").unwrap().body).unwrap();
         assert!(body.get("max_output_tokens").is_none());
-        assert_eq!(body["reasoning"], serde_json::json!({"effort":"low"}));
         assert_eq!(p.id(), "chatgpt-abo");
     }
 
