@@ -28,6 +28,7 @@ pub use auth::{account_id_from_jwt, email_from_jwt, refresh, TokenSet};
 pub use store::{AboStore, KeyringAboStore, MemoryAboStore, StoredLogin};
 
 use crate::error::{AppError, Result};
+use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -41,6 +42,28 @@ struct CachedToken {
     account_id: String,
     refresh_token: String,
     expires_at: Instant,
+}
+
+/// Start der Gerätecode-Anmeldung: Nutzer öffnet `verification_url` und gibt `user_code` ein.
+#[derive(Serialize, Clone, Debug)]
+pub struct DeviceStart {
+    pub device_auth_id: String,
+    pub user_code: String,
+    pub verification_url: String,
+    pub interval_secs: u64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum LoginPoll {
+    Pending,
+    Done { email: Option<String> },
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct AboStatus {
+    pub logged_in: bool,
+    pub email: Option<String>,
 }
 
 pub struct ChatgptAboProvider {
@@ -82,6 +105,63 @@ impl ChatgptAboProvider {
         let task = tokio::spawn(refresh_locked(cache, self.client.clone(), self.ep.clone(), self.store.clone()));
         task.await
             .map_err(|e| AppError::Llm(format!("Token-Erneuerung abgebrochen: {e}")))?
+    }
+
+    pub async fn start_login(&self) -> Result<DeviceStart> {
+        let u = auth::request_user_code(&self.client, &self.ep).await?;
+        Ok(DeviceStart {
+            device_auth_id: u.device_auth_id,
+            user_code: u.user_code,
+            verification_url: VERIFY_URL.to_string(),
+            interval_secs: u.interval_secs,
+        })
+    }
+
+    /// Ein Poll-Schritt. Solange der Nutzer nicht bestätigt hat, ist das `Pending`
+    /// (Normalfall, kein Fehler). Nach dem Code-Tausch werden Refresh-Token und
+    /// Konto-ID gespeichert und das Zugriffstoken in den Cache gelegt.
+    pub async fn poll_login(&self, device_auth_id: &str, user_code: &str) -> Result<LoginPoll> {
+        let Some((code, verifier)) = auth::poll_device(&self.client, &self.ep, device_auth_id, user_code).await? else {
+            return Ok(LoginPoll::Pending);
+        };
+        let ts = auth::exchange_code(&self.client, &self.ep, &code, &verifier).await?;
+        let refresh_token = ts
+            .refresh_token
+            .ok_or_else(|| AppError::Llm("Anmeldung: kein Refresh-Token erhalten".into()))?;
+        let account_id = account_id_from_jwt(&ts.access_token)
+            .ok_or_else(|| AppError::Llm("Anmeldung: Konto-ID fehlt im Token".into()))?;
+        let email = email_from_jwt(&ts.access_token);
+
+        // Unter dem Cache-Lock, damit keine laufende Erneuerung das neue Token überschreibt.
+        let mut cache = self.cache.lock().await;
+        self.store
+            .save(&StoredLogin { refresh_token: refresh_token.clone(), account_id: account_id.clone() })
+            .map_err(|e| AppError::Llm(format!("Anmeldung konnte nicht gespeichert werden: {e}")))?;
+        *cache = Some(CachedToken {
+            access_token: ts.access_token,
+            account_id,
+            refresh_token,
+            expires_at: Instant::now() + Duration::from_secs(ts.expires_in_secs),
+        });
+        Ok(LoginPoll::Done { email })
+    }
+
+    pub async fn status(&self) -> AboStatus {
+        match self.access().await {
+            Ok((token, _)) => AboStatus { logged_in: true, email: email_from_jwt(&token) },
+            Err(AppError::AboLoggedOut(_)) => AboStatus { logged_in: false, email: None },
+            // Vorübergehender Fehler: angemeldet, solange ein Login vorhanden ist.
+            Err(_) => AboStatus { logged_in: self.store.load().is_some(), email: None },
+        }
+    }
+
+    /// Löscht den gespeicherten Login und leert den Cache samt Refresh-Token im
+    /// Speicher; danach kann der Anbieter nicht mehr erneuern. Wartet auf eine
+    /// laufende Erneuerung, damit diese den Login nicht wieder anlegt.
+    pub async fn logout(&self) {
+        let mut cache = self.cache.lock().await;
+        *cache = None;
+        self.store.delete();
     }
 
     /// Nach der Anmeldung (Task 3): frische Token direkt in den Cache legen.
@@ -345,13 +425,143 @@ mod tests {
         let store = Arc::new(MemoryAboStore::with(login("rt-alt")));
         let p = setup(&server, store.clone());
 
-        // Aufrufer gibt nach 50 ms auf, OpenAI hat zu diesem Zeitpunkt schon rotiert.
+        // Aufrufer gibt nach 50 ms auf; die Antwort steht dann noch aus.
         let r = tokio::time::timeout(std::time::Duration::from_millis(50), p.access()).await;
         assert!(r.is_err(), "access() hätte abgebrochen werden sollen");
 
-        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        assert_eq!(store.load().unwrap().refresh_token, "rt-neu");
-        // Der Cache ist ebenfalls gefüllt: kein zweiter Refresh (expect(1)).
+        // Der Aufruf wartet auf den Lock, bis der abgekoppelte Task fertig ist, und
+        // trifft dann den Cache (kein zweiter Refresh, expect(1)).
         assert_eq!(p.access().await.unwrap().1, "acc");
+        assert_eq!(store.load().unwrap().refresh_token, "rt-neu");
+    }
+
+    // --- Gerätecode-Anmeldung ---
+
+    use wiremock::matchers::body_string_contains;
+
+    async fn mock_usercode(server: &MockServer, interval: serde_json::Value) {
+        Mock::given(method("POST"))
+            .and(path("/api/accounts/deviceauth/usercode"))
+            .and(body_json(serde_json::json!({ "client_id": CLIENT_ID })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "device_auth_id": "dev-1", "user_code": "ABCD-1234", "interval": interval
+            })))
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn start_login_parses_string_interval() {
+        let server = MockServer::start().await;
+        mock_usercode(&server, serde_json::json!("7")).await;
+        let p = setup(&server, Arc::new(MemoryAboStore::default()));
+        let d = p.start_login().await.unwrap();
+        assert_eq!(d.device_auth_id, "dev-1");
+        assert_eq!(d.user_code, "ABCD-1234");
+        assert_eq!(d.verification_url, VERIFY_URL);
+        assert_eq!(d.interval_secs, 7);
+    }
+
+    #[tokio::test]
+    async fn start_login_interval_falls_back_to_5() {
+        let server = MockServer::start().await;
+        mock_usercode(&server, serde_json::Value::Null).await;
+        let p = setup(&server, Arc::new(MemoryAboStore::default()));
+        assert_eq!(p.start_login().await.unwrap().interval_secs, 5);
+    }
+
+    #[tokio::test]
+    async fn poll_403_is_pending() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/accounts/deviceauth/token"))
+            .and(body_json(serde_json::json!({ "device_auth_id": "dev-1", "user_code": "ABCD-1234" })))
+            .respond_with(ResponseTemplate::new(403))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let store = Arc::new(MemoryAboStore::default());
+        let p = setup(&server, store.clone());
+        assert_eq!(p.poll_login("dev-1", "ABCD-1234").await.unwrap(), LoginPoll::Pending);
+        assert_eq!(store.load(), None);
+    }
+
+    #[tokio::test]
+    async fn poll_done_exchanges_and_stores() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/accounts/deviceauth/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "authorization_code": "code-1", "code_verifier": "ver-1"
+            })))
+            .mount(&server)
+            .await;
+        let access = make_jwt(serde_json::json!({
+            "https://api.openai.com/auth": { "chatgpt_account_id": "acc-x" },
+            "https://api.openai.com/profile": { "email": "nutzer@example.com" }
+        }));
+        Mock::given(method("POST"))
+            .and(path("/oauth/token"))
+            .and(body_string_contains("grant_type=authorization_code"))
+            .and(body_string_contains("code=code-1"))
+            .and(body_string_contains("code_verifier=ver-1"))
+            .and(body_string_contains("client_id="))
+            .and(body_string_contains("redirect_uri="))
+            .respond_with(ok_body(&access, Some("rt-login"), 3600))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let store = Arc::new(MemoryAboStore::default());
+        let p = setup(&server, store.clone());
+
+        let r = p.poll_login("dev-1", "ABCD-1234").await.unwrap();
+        assert_eq!(r, LoginPoll::Done { email: Some("nutzer@example.com".into()) });
+        assert_eq!(store.load(), Some(StoredLogin { refresh_token: "rt-login".into(), account_id: "acc-x".into() }));
+        // Cache gefüllt: Status ohne weiteren Netzaufruf (der Refresh-Endpunkt ist nicht gemockt).
+        let st = p.status().await;
+        assert_eq!(st, AboStatus { logged_in: true, email: Some("nutzer@example.com".into()) });
+    }
+
+    #[tokio::test]
+    async fn poll_exchange_failure_is_error_and_stores_nothing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/accounts/deviceauth/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "authorization_code": "c", "code_verifier": "v"
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST")).and(path("/oauth/token")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
+        let store = Arc::new(MemoryAboStore::default());
+        let p = setup(&server, store.clone());
+        assert!(matches!(p.poll_login("d", "u").await, Err(AppError::Llm(_))));
+        assert_eq!(store.load(), None);
+    }
+
+    #[tokio::test]
+    async fn status_logged_out_and_transient() {
+        let server = MockServer::start().await;
+        let p = setup(&server, Arc::new(MemoryAboStore::default()));
+        assert_eq!(p.status().await, AboStatus { logged_in: false, email: None });
+
+        mock_token(&server, "rt-alt", ResponseTemplate::new(503), 1).await;
+        let p = setup(&server, Arc::new(MemoryAboStore::with(login("rt-alt"))));
+        assert_eq!(p.status().await, AboStatus { logged_in: true, email: None });
+    }
+
+    #[tokio::test]
+    async fn logout_clears_store_and_cache() {
+        let server = MockServer::start().await;
+        let store = Arc::new(MemoryAboStore::with(login("rt-alt")));
+        let p = setup(&server, store.clone());
+        p.set_cached("at".into(), "rt-alt".into(), "acc".into(), 3600).await;
+
+        p.logout().await;
+        assert_eq!(store.load(), None);
+        // Keine Mocks gemountet: ein Netzaufruf wäre ein 404 und damit ein Llm-Fehler.
+        assert!(matches!(p.access().await, Err(AppError::AboLoggedOut(_))));
+        assert_eq!(p.status().await, AboStatus { logged_in: false, email: None });
     }
 }
