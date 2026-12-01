@@ -64,6 +64,19 @@ pub struct Orchestrator {
     /// (`hotkey::PROMPT_MANAGER_ID`) is pressed. The host binary wires this to
     /// show the quick-pick popup window.
     pub on_prompt_manager: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Optional callback invoked when post-processing fails because the
+    /// ChatGPT subscription login is gone. Throttling (once per session) is
+    /// the callback's responsibility.
+    pub on_abo_logged_out: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// Calls `cb` iff `err` is `AppError::AboLoggedOut`.
+fn report_post_processing_error(err: &AppError, cb: &Option<Arc<dyn Fn() + Send + Sync>>) {
+    if matches!(err, AppError::AboLoggedOut(_)) {
+        if let Some(cb) = cb.as_ref() {
+            cb();
+        }
+    }
 }
 
 impl Orchestrator {
@@ -226,6 +239,7 @@ impl Orchestrator {
                         Ok(corrected) => final_text = corrected,
                         Err(e) => {
                             eprintln!("post-processing failed, using raw text: {e:?}");
+                            report_post_processing_error(&e, &self.on_abo_logged_out);
                         }
                     }
                 }
@@ -296,5 +310,34 @@ impl Orchestrator {
                 )))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn counter() -> (Arc<AtomicUsize>, Option<Arc<dyn Fn() + Send + Sync>>) {
+        let n = Arc::new(AtomicUsize::new(0));
+        let n2 = n.clone();
+        let cb: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            n2.fetch_add(1, Ordering::SeqCst);
+        });
+        (n, Some(cb))
+    }
+
+    #[test]
+    fn abo_logged_out_triggers_callback() {
+        let (n, cb) = counter();
+        report_post_processing_error(&AppError::AboLoggedOut("abgemeldet".into()), &cb);
+        assert_eq!(n.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn other_llm_error_does_not_trigger() {
+        let (n, cb) = counter();
+        report_post_processing_error(&AppError::Llm("kaputt".into()), &cb);
+        assert_eq!(n.load(Ordering::SeqCst), 0);
     }
 }

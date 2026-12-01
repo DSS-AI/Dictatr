@@ -310,6 +310,7 @@ fn main() {
                 sounds_enabled: cfg.general.sounds,
                 state_observer: Some(state_observer),
                 on_prompt_manager: Some(on_prompt_manager),
+                on_abo_logged_out: None,
             };
             tauri::async_runtime::spawn(async move { orch.run_loop(rx).await; });
 
