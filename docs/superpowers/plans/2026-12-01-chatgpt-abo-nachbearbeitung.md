@@ -247,5 +247,5 @@ Braucht den Nutzer am PC (Gerätecode bestätigt nur ein Mensch; Fenster sind au
 - [ ] **Step 2:** „Modelle aktualisieren“ → Liste nicht leer, interne Modelle fehlen. Ergebnis (Anzahl, Beispiele) notieren.
 - [ ] **Step 3:** Profil auf Abo-Nachbearbeitung stellen, diktieren. Terminal-Zeilen `[orch] transcription done` → `[orch] injecting` mitnehmen; Wartezeit der Nachbearbeitung messen (Zeitstempel oder Stoppuhr). Weicht die SSE-Struktur ab (kein Text trotz 200), echten Body ins Log schreiben lassen und `text_from_sse` samt Test anpassen.
 - [ ] **Step 4:** Wartezeit über 3 s? Dann `reasoning: {effort: "low"}` (bzw. was das Modell annimmt) im Body probieren und erneut messen; nur übernehmen, wenn es spürbar schneller ist und das Modell es akzeptiert.
-- [ ] **Step 5:** Abmelden → diktieren → Benachrichtigung erscheint genau einmal, Rohtext wird eingefügt; zweites Diktat ohne erneute Meldung.
+- [x] **Step 5:** Abmelden → diktieren → Benachrichtigung erscheint genau einmal, Rohtext wird eingefügt; zweites Diktat ohne erneute Meldung.
 - [ ] **Step 6:** Doku nachziehen (CHANGELOG mit Messwerten, CLAUDE.md, Vault inkl. Gotchas aus Step 3/4), Commit `docs: ChatGPT-Abo als Nachbearbeitungs-Anbieter`.

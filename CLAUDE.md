@@ -186,7 +186,7 @@ MSI wurde via `bun run tauri build` auf dem Windows-Host erstellt, auf einem fri
 
 ### ChatGPT-Abo und Design V3.1 (released als v0.1.11, 01.12.2026)
 
-- **ChatGPT-Abo als Nachbearbeitungs-Anbieter** (Typ `chatgpt_abo`): Anmeldung per Gerätecode, Token im Keyring, Modellliste und Nachbearbeitung per SSE. Abnahme am echten Abo bestanden; offen sind der Abmelde-Test (Benachrichtigung genau einmal) und ein Test von `reasoning: {effort: "low"}` als Beschleunigung (vor dem Merge ungemessen wieder entfernt).
+- **ChatGPT-Abo als Nachbearbeitungs-Anbieter** (Typ `chatgpt_abo`): Anmeldung per Gerätecode, Token im Keyring, Modellliste und Nachbearbeitung per SSE. Abnahme am echten Abo bestanden, Abmelde-Test am 02.12.2026 ebenfalls (Benachrichtigung genau einmal, Rohtext eingefügt). Offen ist ein Test von `reasoning: {effort: "low"}` als Beschleunigung (vor dem Merge ungemessen wieder entfernt).
 - **Design V3.1** (DSS-Design-System, Single Source im Vault `DSS-CI/design-system.md`, keine Projektkopie): reines CSS in `src/index.css`, Geist lokal über `@fontsource-variable`.
 - **Menüführung:** Diktieren (Profile, Wörterbuch, Prompt-Manager), Dienste (Spracherkennung, KI-Anbieter), Gerät & App (Mikrofon, Allgemein), Verlauf. Alte Pfade leiten in `App.tsx` um.
 - Details: [`docs/CHANGELOG.md`](docs/CHANGELOG.md), Spec und Pläne unter `docs/superpowers/`.
